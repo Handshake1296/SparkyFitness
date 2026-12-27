@@ -1,5 +1,129 @@
 # Changelog
 
+## [2.0.0](https://github.com/CodeWithCJ/SparkyFitness/compare/v1.14.1...v2.0.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** Replace forceDelete=true with mode=delete_with_history. Use mode=delete or omit the flag to keep diary history.
+* **api:** Use GET /api/v2/exercise-entries/by-date with selectedDate. The unversioned path now returns 404.
+* **api:** replace /api/user-goals with /api/goals for date queries and timeline updates. The former prefix now returns 404.
+* **diary:** same-diary meal copying on web and mobile requires server v1.14.0 or later.
+* **diary:** clients copying within a diary must use POST /api/v2/meal-copies. Keep family copies and client compatibility with older servers intact.
+
+### Features
+
+* add API credential introspection and restrict account-wide key listing ([#4472](https://github.com/CodeWithCJ/SparkyFitness/issues/4472)) ([73694eb](https://github.com/CodeWithCJ/SparkyFitness/commit/73694ebe6e27c43e9d4a04269f5553236d20f31d))
+* add Social, a feed for sharing meals and workouts ([#4492](https://github.com/CodeWithCJ/SparkyFitness/issues/4492)) ([88ebca7](https://github.com/CodeWithCJ/SparkyFitness/commit/88ebca747010fca89ff17780a3e568a61a1ffb61))
+* **ai:** read activity heart rate and speed from chat and MCP ([#4110](https://github.com/CodeWithCJ/SparkyFitness/issues/4110)) ([49eeb95](https://github.com/CodeWithCJ/SparkyFitness/commit/49eeb959c2738c58c91bec74023241d7f7fe0d0a))
+* **coaches:** add a weekly Patterns coach that asks Compare fixed questions ([#4529](https://github.com/CodeWithCJ/SparkyFitness/issues/4529)) ([3fad084](https://github.com/CodeWithCJ/SparkyFitness/commit/3fad084509a66c78cc5016c006cc7a1f6b2aa99f))
+* consent-based sharing, child accounts and account recovery ([#4487](https://github.com/CodeWithCJ/SparkyFitness/issues/4487)) ([08e101a](https://github.com/CodeWithCJ/SparkyFitness/commit/08e101adaef08a0b57c5c0fdb2b4b1bbbcb5c17d))
+* **diary:** copy selected foods and logged meals as a single retryable operation ([cbc836f](https://github.com/CodeWithCJ/SparkyFitness/commit/cbc836ff8894235832a0d9d5716d31892e6de9a7))
+* **diary:** copy, move or delete selected entries on web and mobile ([8cb918c](https://github.com/CodeWithCJ/SparkyFitness/commit/8cb918ccd23ac96168252aa16302288dbb8798a0))
+* **exercise:** link copies of one workout from different sources ([#3262](https://github.com/CodeWithCJ/SparkyFitness/issues/3262)) ([8ba38d2](https://github.com/CodeWithCJ/SparkyFitness/commit/8ba38d2f817df92d52a7f0380e63c35681aa5a75))
+* **exercises:** add per-exercise distance units, m:ss times and preset distance targets ([ffeb680](https://github.com/CodeWithCJ/SparkyFitness/commit/ffeb6806991616561b704a11886ed7811f50bf4f))
+* **exercise:** show a linked workout as one clear card ([675cec9](https://github.com/CodeWithCJ/SparkyFitness/commit/675cec9e88f28eb89ee1818d43bed1c69d11dd5d))
+* **exercises:** per-exercise distance units, m:ss times and preset distance targets ([577c227](https://github.com/CodeWithCJ/SparkyFitness/commit/577c22799299bedb72f9ac6928223c897655a376))
+* **garmin:** connect Garmin with a Personal API key ([522fecc](https://github.com/CodeWithCJ/SparkyFitness/commit/522feccd0cfdc897e4e25c4452c66d2d87fd677b))
+* **garmin:** send the Zone 2 heart rate range with Zone 2 workouts ([4c6bb24](https://github.com/CodeWithCJ/SparkyFitness/commit/4c6bb246938a2d1625533757009af4cd029930f6))
+* Google Health sleep restlessness ([#4557](https://github.com/CodeWithCJ/SparkyFitness/issues/4557)) ([87b2087](https://github.com/CodeWithCJ/SparkyFitness/commit/87b20876d00418de8256a475f29b424702deadb4))
+* group Settings and Library, add settings search, hide the tab bar on scroll ([#4486](https://github.com/CodeWithCJ/SparkyFitness/issues/4486)) ([39e8e99](https://github.com/CodeWithCJ/SparkyFitness/commit/39e8e99e94338e540016816dde3bb0ab3692d540))
+* **import:** add Google Takeout and workout app CSV importers ([57d60de](https://github.com/CodeWithCJ/SparkyFitness/commit/57d60ded0c0fefadb02ecae57204c333aedbdeda))
+* **import:** add Google Takeout and workout app CSV importers ([23ff06c](https://github.com/CodeWithCJ/SparkyFitness/commit/23ff06cc01373fea69a718ae718123062259a108)), refs [#4148](https://github.com/CodeWithCJ/SparkyFitness/issues/4148)
+* **integrations:** add a Dexcom provider for CGM readings ([#4373](https://github.com/CodeWithCJ/SparkyFitness/issues/4373)) ([315fff9](https://github.com/CodeWithCJ/SparkyFitness/commit/315fff91d5366a5f1c9ac61df255f27202afb084))
+* **meals:** make the recipe book optional on web and mobile ([#4491](https://github.com/CodeWithCJ/SparkyFitness/issues/4491)) ([e524115](https://github.com/CodeWithCJ/SparkyFitness/commit/e52411585004b45af0403a412cfaf710c51a2472))
+* **measurements:** record and rank the source of check-in values ([#4374](https://github.com/CodeWithCJ/SparkyFitness/issues/4374)) ([6879c33](https://github.com/CodeWithCJ/SparkyFitness/commit/6879c33fbdbcd585f40b0fa954141db2547c73ea))
+* medication changes in reports, Compare and a doctor report ([76b6568](https://github.com/CodeWithCJ/SparkyFitness/commit/76b6568d902042cf7368835d918eff494ad39c0a))
+* **mobile:** copy checked diary rows from the long-press selection bar ([1ee6562](https://github.com/CodeWithCJ/SparkyFitness/commit/1ee6562077958d858a89633a23546462d7d7e433))
+* **mobile:** sort symptoms alphabetically by displayed label ([#4462](https://github.com/CodeWithCJ/SparkyFitness/issues/4462)) ([#4524](https://github.com/CodeWithCJ/SparkyFitness/issues/4524)) ([d39b929](https://github.com/CodeWithCJ/SparkyFitness/commit/d39b9292a59e98dc334fdb611477dc9a57175fc0))
+* rep counting by watch, camera and video, with movement guides ([#4513](https://github.com/CodeWithCJ/SparkyFitness/issues/4513)) ([f26b567](https://github.com/CodeWithCJ/SparkyFitness/commit/f26b5679ec0348ab67839bc22e87f32b38f9c622))
+* **reports:** add before and after a medication, Diary charts and a doctor report ([9dec0c5](https://github.com/CodeWithCJ/SparkyFitness/commit/9dec0c56f663aa87b426fa1fc5950accb5d17366))
+* **reports:** mark medication changes and plot your own measurements ([9bea4ae](https://github.com/CodeWithCJ/SparkyFitness/commit/9bea4ae524e8180fc80f6b2f2ada8260c6915abb))
+* **web:** rank measurement sources and name them on the charts ([#4375](https://github.com/CodeWithCJ/SparkyFitness/issues/4375)) ([accf3e1](https://github.com/CodeWithCJ/SparkyFitness/commit/accf3e1fb741a75075c7e8427a1971258cec8aa9))
+* **web:** select diary rows across meals to copy, move or delete ([e2b138a](https://github.com/CodeWithCJ/SparkyFitness/commit/e2b138a2128fdf708a76e506657b873a94307a8f))
+* **workouts:** show the measured rest next to the planned one ([#4521](https://github.com/CodeWithCJ/SparkyFitness/issues/4521)) ([eeb5bfc](https://github.com/CodeWithCJ/SparkyFitness/commit/eeb5bfcb850bd1873db6ade72606dea324771097))
+
+
+### Bug Fixes
+
+* **api:** preserve recorded time zones in v2 exercise entries ([9c6e768](https://github.com/CodeWithCJ/SparkyFitness/commit/9c6e7687befc683e0c81d5fe37b5ad172340744e))
+* **ar:** keep each photo's scale tied to its own frame, and drop sizes that have no scale ([6ead8b4](https://github.com/CodeWithCJ/SparkyFitness/commit/6ead8b47859fad79f26bd969d91a4c0f4aa346c4))
+* **db:** prevent connection leaks in deletion previews, food edits and activity lookups ([#4494](https://github.com/CodeWithCJ/SparkyFitness/issues/4494)) ([cc4deb9](https://github.com/CodeWithCJ/SparkyFitness/commit/cc4deb9b729d7c58cf79413dbd34b516d104501c))
+* **diary:** delete selected foods and logged meals atomically ([605b8dd](https://github.com/CodeWithCJ/SparkyFitness/commit/605b8ddfdb3f73a029efd92ca29a58d1420b5bb5))
+* **diary:** delete selected foods and logged meals atomically ([b0917cb](https://github.com/CodeWithCJ/SparkyFitness/commit/b0917cb658bf39ec77d74e1635ad43878d3b2314))
+* **diary:** reject selected meal copies when ingredient dates disagree ([d0145c6](https://github.com/CodeWithCJ/SparkyFitness/commit/d0145c66ebb3528761b9ac2167b383c96f3ebae9))
+* **docker:** bump Node.js base images to 26.15.1 for CVE-2026-143945 ([eead37e](https://github.com/CodeWithCJ/SparkyFitness/commit/eead37ef4e14bd3895a3004e926250ea76628fcb))
+* **docker:** bump Node.js base images to 26.15.1 for CVE-2026-143945 ([0e2773c](https://github.com/CodeWithCJ/SparkyFitness/commit/0e2773ca9e66e574d7c981dc9e1b6c22899b98d0))
+* drop-limit check on still, camera-session guard on AR capture, no raw reply in error log ([6e88b2a](https://github.com/CodeWithCJ/SparkyFitness/commit/6e88b2ac7a2aab08f23bb363ba0cd4d508d262a4))
+* **exercise:** address review feedback ([e6fe1ee](https://github.com/CodeWithCJ/SparkyFitness/commit/e6fe1eee6283bb88ceba2255b30782289c189cac))
+* **exercise:** address review feedback on link restore and linked totals ([fe97843](https://github.com/CodeWithCJ/SparkyFitness/commit/fe978436b549bc73081285dd73d09057ba70fbb9))
+* **exercise:** address review feedback on linked workouts ([46f7462](https://github.com/CodeWithCJ/SparkyFitness/commit/46f74629a651caa7bc8d57f0d79383f741387e8f))
+* **exercise:** address second review round ([62c5ffc](https://github.com/CodeWithCJ/SparkyFitness/commit/62c5ffc79359eb56e3306b448a5c3344c7add419))
+* **exercise:** count a linked logged workout without sets once in training load ([24f4343](https://github.com/CodeWithCJ/SparkyFitness/commit/24f43431ef3008eb778d74259e05dc6243b77600))
+* **exercise:** count a linked workout once everywhere and fix linking gaps ([#3262](https://github.com/CodeWithCJ/SparkyFitness/issues/3262)) ([3c24e70](https://github.com/CodeWithCJ/SparkyFitness/commit/3c24e70b79c48df560be66e9425885a86071ef2f))
+* **exercise:** keep a logged session's runs and close the new table early ([727fc89](https://github.com/CodeWithCJ/SparkyFitness/commit/727fc897798e9294239560dc3c7d0ece5d8d3f7f))
+* **exercise:** keep uncovered heart rate and set time on linked workouts ([bc738f4](https://github.com/CodeWithCJ/SparkyFitness/commit/bc738f436ac5ce2ed135cdd659731ae586be66bb))
+* **exercise:** restore the link a memory holds when the lock is taken ([db85833](https://github.com/CodeWithCJ/SparkyFitness/commit/db8583398b8fd72b08530b1088e9a7264b61075e))
+* **exercises:** keep long-set records without a 1RM, and keep pending edits across unit changes ([2ba179b](https://github.com/CodeWithCJ/SparkyFitness/commit/2ba179b92893a0f35417c29d6e6e33360c9c980c))
+* **foods:** rescale legacy Open Food Facts household variants saved with 100 g values ([#4500](https://github.com/CodeWithCJ/SparkyFitness/issues/4500)) ([81401be](https://github.com/CodeWithCJ/SparkyFitness/commit/81401be7f1771b80f4a94051bd3c046d5a0f4ec6))
+* **garmin:** limit the Zone 2 fallback target to work and recovery steps ([9f80c5c](https://github.com/CodeWithCJ/SparkyFitness/commit/9f80c5ce9dd9b910ff78074c034b9b2112785369))
+* **garmin:** send the workout without the Zone 2 band when zones cannot be read ([7e8f6b3](https://github.com/CodeWithCJ/SparkyFitness/commit/7e8f6b38e63e056ecfb37a1e0867d6c6e366b2f9))
+* give the medication Retry button its pressed opacity and keep useToday in step with the timezone ([f250062](https://github.com/CodeWithCJ/SparkyFitness/commit/f25006252eb5987cc9a812f033fc3c61af83c50e))
+* ignore disabled and future schedules in the doctor report and track when a strength last changed ([e8f3107](https://github.com/CodeWithCJ/SparkyFitness/commit/e8f3107471b2aade82983813b890ab2138dc03df))
+* **import:** address review feedback ([ca543b6](https://github.com/CodeWithCJ/SparkyFitness/commit/ca543b6129dc20aae36285b28e3cac38f881d831))
+* **import:** address round 2 review and CI findings ([fc92a02](https://github.com/CodeWithCJ/SparkyFitness/commit/fc92a02552484386e625e279a76d31fe8aadc2a7))
+* **import:** address round 3 review feedback ([83268c1](https://github.com/CodeWithCJ/SparkyFitness/commit/83268c157ef4e310e9481a20b8fe51c925c318bb))
+* **import:** address round 4 review feedback ([4d031e6](https://github.com/CodeWithCJ/SparkyFitness/commit/4d031e640faadb1f4ebc1852e2785762b35d9a1d))
+* **import:** address round 5 review feedback ([fd34a32](https://github.com/CodeWithCJ/SparkyFitness/commit/fd34a329ce7fafa915ffd9e77ceb452d1a06fa2f))
+* **medications:** give a synced dose older than the medication's last edit no strength snapshot ([432a1d5](https://github.com/CodeWithCJ/SparkyFitness/commit/432a1d5948a2f01fbce2486415ce9a3c9d3ad7b8))
+* **mobile:** address AR scale review findings (log privacy, full-frame thumbnail, stale capture) ([b67c6d7](https://github.com/CodeWithCJ/SparkyFitness/commit/b67c6d761e4dfac4dabfb44fd8307a5056e3e33e))
+* **mobile:** fresh-frame steady reading, rejected-still diagnostics, ignore late AR photo after mode switch ([0a39b88](https://github.com/CodeWithCJ/SparkyFitness/commit/0a39b88eea53730ff97ed2700080db359cee178c))
+* **mobile:** give as-needed medications their own dashboard section ([dcebfa9](https://github.com/CodeWithCJ/SparkyFitness/commit/dcebfa9175d18f64062e7d5919672dbe03c9a9aa))
+* **mobile:** give medications with no set time their own dashboard section ([15e661e](https://github.com/CodeWithCJ/SparkyFitness/commit/15e661e3a248cd4942e3e44435c11ba47c76fcf6))
+* **mobile:** guard onAnimate during the rotation reopen, drop the sheet-wide remount, add rotation tests ([d6410ba](https://github.com/CodeWithCJ/SparkyFitness/commit/d6410ba32bbb6490347d93e2ddc78107f30b1a1c))
+* **mobile:** honor backdrop dismissal during the rotation reopen and fix the reopen count in the test ([5eb168b](https://github.com/CodeWithCJ/SparkyFitness/commit/5eb168b6acd87f09634a211ecdf0d1b9fb94fc20))
+* **mobile:** keep Done and a late open callback from undoing the rotation reopen ([a93cf8d](https://github.com/CodeWithCJ/SparkyFitness/commit/a93cf8ddd6bfc6e85d4612eaf4bc8f93f31c67a7))
+* **mobile:** keep the first tap and open the diary picker after switching days ([7a7c31d](https://github.com/CodeWithCJ/SparkyFitness/commit/7a7c31de6c6f94f7a882cdeda0ac9062984dd05b))
+* **mobile:** make AR food photos fit a plate and measure the right table ([b8b0946](https://github.com/CodeWithCJ/SparkyFitness/commit/b8b0946ac780100ef64e9b4cec639669cf8aa5db))
+* **mobile:** only suggest an update for a missing diary delete route ([3d41860](https://github.com/CodeWithCJ/SparkyFitness/commit/3d41860b24db19174ee0af2c884645fded6d7a0f))
+* **mobile:** raise the minimum Android version to 9 ([1dd0b6c](https://github.com/CodeWithCJ/SparkyFitness/commit/1dd0b6cceca46900498db5699384bca53d05013c))
+* **mobile:** raise the minimum Android version to 9 so the app builds ([38ab6e6](https://github.com/CodeWithCJ/SparkyFitness/commit/38ab6e6e2f22009e396846fb49218f1d51980133))
+* **mobile:** re-measure sheets after a rotation so Quick Actions keeps its height ([1a8e270](https://github.com/CodeWithCJ/SparkyFitness/commit/1a8e270894fb2b8f4c64676ecdf6d00a3ef33b37))
+* **mobile:** resolve the date for Now when confirming a diary copy ([12b048e](https://github.com/CodeWithCJ/SparkyFitness/commit/12b048e9507c7c5c8b165e4730e0b43fca143a5d))
+* **mobile:** separate as-needed and untimed medications on the Dashboard card ([4db7ea7](https://github.com/CodeWithCJ/SparkyFitness/commit/4db7ea72c5c706d8c607c5feac019d6ef357aa44))
+* **mobile:** update scan mode ref in an effect ([92b8f17](https://github.com/CodeWithCJ/SparkyFitness/commit/92b8f17174a12f6223f8adb761c3cd15f390ca41))
+* **reports:** address review findings on medication marks, Compare and the doctor report ([62e49c5](https://github.com/CodeWithCJ/SparkyFitness/commit/62e49c530107077fb6ff607e55db149bd2ee1c99))
+* **reports:** hide the 0 kg 1RM and leave a chart gap when no set is within the rep cap ([dae4d29](https://github.com/CodeWithCJ/SparkyFitness/commit/dae4d291570501d2702fffea6491b0433b762d12))
+* **reports:** keep the metric name readable in the app's report summary ([11de442](https://github.com/CodeWithCJ/SparkyFitness/commit/11de4421217a437db08fabac0f0e85703f5e433c))
+* **reports:** leave finished courses out of Taking now and show each current schedule's dose ([9fcea0d](https://github.com/CodeWithCJ/SparkyFitness/commit/9fcea0d343cabd082d5d411f8a7b2d2b8d74eae1))
+* **reports:** list every workout in the activity history ([48a4a16](https://github.com/CodeWithCJ/SparkyFitness/commit/48a4a16ff66625bb3e8067ec1df90f891524a567))
+* **reports:** refresh every blood-pressure comparison, keep draft ids safe, and fail the database probe when required ([283e7bb](https://github.com/CodeWithCJ/SparkyFitness/commit/283e7bb51ecbc79758b5e58f5fc7c2d71b02ded8))
+* **server:** only update plan assignments that belong to the plan being edited ([d07fcfc](https://github.com/CodeWithCJ/SparkyFitness/commit/d07fcfc51ade341cf793f2be8cc17e347a98c5e9))
+* **shared:** keep a plan set's target distance within the program file's 0-10,000 km range ([695f3df](https://github.com/CodeWithCJ/SparkyFitness/commit/695f3dfa45782d15ea5fb7458535dea2b7c1eb75))
+* skip the render when the day has not changed ([685796c](https://github.com/CodeWithCJ/SparkyFitness/commit/685796c794d569eb3b3a5ea11f7951bed74d8968))
+* **web:** delete checked diary entries in one transaction ([1b03d79](https://github.com/CodeWithCJ/SparkyFitness/commit/1b03d794115e9a60a20a2f544c5b79dfac36dd4d))
+* **workouts:** restore only the cardio modality when resuming a session ([75231fb](https://github.com/CodeWithCJ/SparkyFitness/commit/75231fb71912a37897a547fe730f78874d957f22))
+
+
+### Security
+
+* **ci:** harden GitHub Actions and check PRs for new Zizmor findings ([#4479](https://github.com/CodeWithCJ/SparkyFitness/issues/4479)) ([c668d03](https://github.com/CodeWithCJ/SparkyFitness/commit/c668d0368f326536306ba6db8f59dc03360e96da))
+
+
+### Documentation
+
+* add the Add New Data Provider screenshot to the Garmin page ([0e8c9ad](https://github.com/CodeWithCJ/SparkyFitness/commit/0e8c9ad93ae692cf4c0ba6dae19f31a7c2d77274))
+* document account management and fix two account screen texts ([#4511](https://github.com/CodeWithCJ/SparkyFitness/issues/4511)) ([b8b2088](https://github.com/CodeWithCJ/SparkyFitness/commit/b8b208867b65f8b16fde30a0d25fff96e6843c29))
+
+
+### Code Refactoring
+
+* **api:** reject forceDelete on food and exercise removal ([8b8c8b9](https://github.com/CodeWithCJ/SparkyFitness/commit/8b8c8b9918e8601959d6fda85460ae8e34bf5858))
+* **api:** retire the duplicate /api/user-goals prefix ([#4503](https://github.com/CodeWithCJ/SparkyFitness/issues/4503)) ([31c2826](https://github.com/CodeWithCJ/SparkyFitness/commit/31c28267d04bca0dc0bd502c70907cae8ae82de8))
+* **api:** retire the unversioned exercise diary date lookup ([24dac2a](https://github.com/CodeWithCJ/SparkyFitness/commit/24dac2a8504d8f41dda7de9e0c074f7d6d42b0bc))
+* **diary:** require atomic meal copies on web and mobile ([#4502](https://github.com/CodeWithCJ/SparkyFitness/issues/4502)) ([8bd6609](https://github.com/CodeWithCJ/SparkyFitness/commit/8bd66091d4184253547ac93dd39016646a4c87be))
+* **diary:** retire the four legacy same-diary copy endpoints ([#4493](https://github.com/CodeWithCJ/SparkyFitness/issues/4493)) ([31b4ed1](https://github.com/CodeWithCJ/SparkyFitness/commit/31b4ed180794dbc2ddf083375cfd9f4234afefe5))
+
 ## [1.14.1](https://github.com/CodeWithCJ/SparkyFitness/compare/v1.13.2...v1.14.1) (2026-12-25)
 
 
