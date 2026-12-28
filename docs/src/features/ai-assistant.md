@@ -69,6 +69,18 @@ AI transcription requires an updated client and server, with the database migrat
 - **Meal Context**: Understand meal timing and context for accurate logging
 - **Brand Recognition**: Identify specific food brands and products
 
+### Food photo estimates
+
+A readable barcode is looked up first and does not use an AI model. If no product is found and you have saved meals, Sparky checks whether the photo matches one of them. A match is only a suggestion, and it is not logged until you confirm it.
+
+When there is no saved-meal match, Sparky estimates the photo with the vision service. If the request includes a measured weight, the fast vision service can split that weight across matched foods. If a food cannot be matched reliably or the fast estimate fails, Sparky falls back to the regular vision service. These estimates can still be wrong, so review the foods and amounts before logging.
+
+**Without a scale.** Sparky first names a size reference in the photo, such as the plate or a fork, and then lists each component with its own weight. Components you cannot see, such as frying oil or a cream sauce, are marked **Not visible in the photo · estimated**. Each component is looked up in your food databases, and a good match fills in its nutrition, so you correct one weight instead of the whole meal. A short note in **Description**, such as "large plate, cream sauce, ate half", makes the estimate much closer.
+
+**Choosing models.** Sparky picks the models on its own: weighed photos and saved-meal matching use your vision service unless you choose otherwise. On the website, **AI Service Settings** has **Fast vision configuration** and **Saved-meal matching configuration** for a different model; **Automatic** uses the same model as fast vision.
+
+**Scale weight in the app.** When the server has a Home Assistant scale, the photo screen shows its live weight. A steady reading is sent with the photo unless you turn off **Use scale weight** or type a weight yourself. The review screen says which weight was used. See [Home Assistant](/features/home-assistant#using-a-connected-scale).
+
 ## Food Preferences and Saved Tasks
 
 The web chat's **Food preferences and tasks** panel shows lasting food preferences and saved work. Tell Sparky explicitly what to remember, or edit and forget preferences in the panel. A choice for one meal does not replace a lasting preference. These preferences are stored separately from conversation history.

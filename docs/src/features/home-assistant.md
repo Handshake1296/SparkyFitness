@@ -56,6 +56,14 @@ A sensor reads *unknown* when the server has nothing for it or its feature is of
 - **Configure → Download diagnostics** gives a file for a bug report. It lists which sources returned data, and a source that is off, empty or not allowed for your key looks the same as any other. The file holds no health data, address or key.
 - Home Assistant checks the server on a timer, so a sensor can trail the app by a few minutes.
 
+## Using a connected scale
+
+The server can also read a kitchen scale that is already connected to Home Assistant. The server administrator configures the Home Assistant URL, a long-lived access token, and the scale entity ID in the server environment, then restarts the server. An optional binary sensor entity can report when the reading is stable. Keep the token private; on multi-user servers, administrators can restrict scale access to admins. See the [environment variables](/install/environment-variables#home-assistant-scale-proxy) for the deployment settings.
+
+When a scale is available, the food quantity selector can use its live reading. It does not save a food entry by itself; you still choose the food and confirm the entry.
+
+In the mobile app, the food photo screen shows the scale's live weight and whether it is still settling. A steady reading is used for the photo estimate unless you turn off **Use scale weight** or type a weight. A reading older than 30 seconds is never used.
+
 ## Automation examples
 
 Entity ids come from the device name, so yours may differ. Check them under **Settings → Devices & services → SparkyFitness**.
