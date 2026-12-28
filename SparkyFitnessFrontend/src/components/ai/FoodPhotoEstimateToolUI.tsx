@@ -57,6 +57,7 @@ import { useLogFoodPhotoEstimate } from '@/hooks/Foods/useFoodPhotoEstimate';
 import { estimateRowsToMealFoods } from '@/utils/foodPhotoEstimate';
 import { useFoodPhotoIngredientDraft } from '@/pages/Diary/useFoodPhotoIngredientDraft';
 import { useDiaryInvalidation } from '@/hooks/useInvalidateKeys';
+import { useCreateFoodEntryMealMutation } from '@/hooks/Diary/useFoodEntries';
 import { usePreferences } from '@/contexts/PreferencesContext';
 import { useMealTypes } from '@/hooks/Diary/useMealTypes';
 import MealBuilder from '@/components/MealBuilder';
@@ -298,6 +299,10 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
 
   const { rows, totals, totalGrams, dispatch } =
     useFoodPhotoIngredientDraft(initialItems);
+  const displayedTotals =
+    estimate?.route === 'template' && estimate.totals
+      ? estimate.totals
+      : totals;
 
   const { mutateAsync: logEstimate, isPending: isLogging } =
     useLogFoodPhotoEstimate({
@@ -320,9 +325,27 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
         });
       },
     });
+  const { mutateAsync: createLoggedMeal, isPending: isLoggingTemplate } =
+    useCreateFoodEntryMealMutation();
 
   const handleLog = useCallback(async () => {
-    if (!estimate || logged || isLogging) return;
+    if (!estimate || logged || isLogging || isLoggingTemplate) return;
+
+    if (estimate.matched_meal) {
+      const loggedMeal = await createLoggedMeal({
+        meal_template_id: estimate.matched_meal.meal_id,
+        meal_type: mealType,
+        entry_date: entryDate,
+        entry_time: null,
+        name: mealName.trim() || estimate.matched_meal.meal_name,
+        quantity: estimate.matched_meal.suggested_quantity,
+        unit: estimate.matched_meal.suggested_unit,
+        foods: [],
+      });
+      await attachChatPhoto({ mealId: loggedMeal.id });
+      setLogged(true);
+      return;
+    }
 
     let items: FoodPhotoLogItem[] = [];
 
@@ -436,6 +459,8 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
     estimate,
     logged,
     isLogging,
+    isLoggingTemplate,
+    createLoggedMeal,
     saveMode,
     totalGrams,
     totals,
@@ -511,6 +536,20 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                       defaultValue: 'Meal Photo Estimate',
                     })}
               </span>
+              {estimate.route && (
+                <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                  {t(`foodPhoto.route.${estimate.route}`, {
+                    defaultValue:
+                      estimate.route === 'barcode'
+                        ? 'Barcode'
+                        : estimate.route === 'template'
+                          ? 'Saved meal'
+                          : estimate.route === 'fast_with_scale'
+                            ? 'With scale'
+                            : 'Estimated',
+                  })}
+                </Badge>
+              )}
               <Badge
                 variant={
                   estimate.overall_confidence === 'high'
@@ -607,7 +646,11 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
               </div>
               <div className="text-sm font-bold text-foreground">
                 {Math.round(
-                  convertEnergy(totals.calories_kcal, 'kcal', energyUnit)
+                  convertEnergy(
+                    displayedTotals.calories_kcal,
+                    'kcal',
+                    energyUnit
+                  )
                 )}{' '}
                 {getEnergyUnitString(energyUnit)}
               </div>
@@ -617,7 +660,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                 {t('foodPhoto.columns.protein', { defaultValue: 'Protein' })}
               </div>
               <div className="text-sm font-bold text-primary">
-                {Math.round(totals.protein_g * 10) / 10}g
+                {Math.round(displayedTotals.protein_g * 10) / 10}g
               </div>
             </div>
             <div>
@@ -625,7 +668,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                 {t('foodPhoto.columns.carbs', { defaultValue: 'Carbs' })}
               </div>
               <div className="text-sm font-bold text-amber-500">
-                {Math.round(totals.carbs_g * 10) / 10}g
+                {Math.round(displayedTotals.carbs_g * 10) / 10}g
               </div>
             </div>
             <div>
@@ -633,125 +676,145 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                 {t('foodPhoto.columns.fat', { defaultValue: 'Fat' })}
               </div>
               <div className="text-sm font-bold text-rose-500">
-                {Math.round(totals.fat_g * 10) / 10}g
+                {Math.round(displayedTotals.fat_g * 10) / 10}g
               </div>
             </div>
           </div>
 
-          {/* Ingredient List / Rows */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                {t('foodPhoto.columns.ingredient', {
-                  defaultValue: 'Ingredients Breakdown',
-                })}{' '}
-                ({rows.length})
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => setShowMealBuilderModal(true)}
-                disabled={logged}
-                className="h-7 px-2 text-xs text-primary hover:bg-primary/10 gap-1"
-              >
-                <Edit2 className="h-3 w-3" />
-                {t('foodPhoto.editInMealBuilder', {
-                  defaultValue: 'Edit in Meal Builder',
+          {estimate.matched_meal ? (
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-sm">
+              <div className="font-semibold text-foreground">
+                {t('foodPhoto.savedMealMatched', {
+                  defaultValue: 'Matched saved meal: {{name}}',
+                  name: estimate.matched_meal.meal_name,
                 })}
-              </Button>
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                {t('foodPhoto.savedMealPortion', {
+                  defaultValue: 'Suggested portion: {{quantity}} {{unit}}',
+                  quantity: estimate.matched_meal.suggested_quantity,
+                  unit: estimate.matched_meal.suggested_unit,
+                })}
+              </div>
             </div>
-
-            <div className="divide-y divide-border rounded-xl border border-border overflow-hidden bg-background">
-              {rows.length === 0 ? (
-                <div className="p-4 text-center text-xs text-muted-foreground">
-                  {t('foodPhoto.emptyIngredients', {
-                    defaultValue: 'No ingredients listed.',
+          ) : (
+            /* Ingredient List / Rows */
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {t('foodPhoto.columns.ingredient', {
+                    defaultValue: 'Ingredients Breakdown',
+                  })}{' '}
+                  ({rows.length})
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowMealBuilderModal(true)}
+                  disabled={logged}
+                  className="h-7 px-2 text-xs text-primary hover:bg-primary/10 gap-1"
+                >
+                  <Edit2 className="h-3 w-3" />
+                  {t('foodPhoto.editInMealBuilder', {
+                    defaultValue: 'Edit in Meal Builder',
                   })}
-                </div>
-              ) : (
-                rows.map((row) => (
-                  <div
-                    key={row.id}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 gap-2 hover:bg-muted/30 transition-colors"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-medium text-sm text-foreground truncate">
-                          {row.name}
-                        </span>
-                        {row.matchApplied && (
-                          <Badge
-                            variant="secondary"
-                            className="text-[10px] px-1 py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-0"
-                          >
-                            {t(
-                              'ai.foodPhotoEstimateToolUI.matched',
-                              '✓ Matched'
-                            )}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-0.5">
-                        {t(
-                          'foodPhoto.energyPGCG',
-                          '{{calories_kcal}} {{unit}} · P: {{protein_g}}g · C: {{carbs_g}}g · F: {{fat_g}}g',
-                          {
-                            calories_kcal: Math.round(
-                              convertEnergy(
-                                row.macros.calories_kcal,
-                                'kcal',
-                                energyUnit
-                              )
-                            ),
-                            unit: getEnergyUnitString(energyUnit),
-                            protein_g:
-                              Math.round(row.macros.protein_g * 10) / 10,
-                            carbs_g: Math.round(row.macros.carbs_g * 10) / 10,
-                            fat_g: Math.round(row.macros.fat_g * 10) / 10,
-                          }
-                        )}
-                      </div>
-                    </div>
+                </Button>
+              </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
-                      <div className="flex items-center gap-1">
-                        <Input
-                          type="number"
-                          min={1}
-                          max={9999}
-                          value={row.grams || ''}
-                          onChange={(e) =>
-                            dispatch({
-                              type: 'SET_GRAMS',
-                              id: row.id,
-                              grams: Number(e.target.value) || 0,
-                            })
+              <div className="divide-y divide-border rounded-xl border border-border overflow-hidden bg-background">
+                {rows.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground">
+                    {t('foodPhoto.emptyIngredients', {
+                      defaultValue: 'No ingredients listed.',
+                    })}
+                  </div>
+                ) : (
+                  rows.map((row) => (
+                    <div
+                      key={row.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between p-2.5 gap-2 hover:bg-muted/30 transition-colors"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-medium text-sm text-foreground truncate">
+                            {row.name}
+                          </span>
+                          {row.matchApplied && (
+                            <Badge
+                              variant="secondary"
+                              className="text-[10px] px-1 py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-0"
+                            >
+                              {t(
+                                'ai.foodPhotoEstimateToolUI.matched',
+                                '✓ Matched'
+                              )}
+                            </Badge>
+                          )}
+                        </div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          {t(
+                            'foodPhoto.energyPGCG',
+                            '{{calories_kcal}} {{unit}} · P: {{protein_g}}g · C: {{carbs_g}}g · F: {{fat_g}}g',
+                            {
+                              calories_kcal: Math.round(
+                                convertEnergy(
+                                  row.macros.calories_kcal,
+                                  'kcal',
+                                  energyUnit
+                                )
+                              ),
+                              unit: getEnergyUnitString(energyUnit),
+                              protein_g:
+                                Math.round(row.macros.protein_g * 10) / 10,
+                              carbs_g: Math.round(row.macros.carbs_g * 10) / 10,
+                              fat_g: Math.round(row.macros.fat_g * 10) / 10,
+                            }
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 self-end sm:self-center">
+                        <div className="flex items-center gap-1">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={9999}
+                            value={row.grams || ''}
+                            onChange={(e) =>
+                              dispatch({
+                                type: 'SET_GRAMS',
+                                id: row.id,
+                                grams: Number(e.target.value) || 0,
+                              })
+                            }
+                            disabled={logged}
+                            className="h-8 w-20 text-right px-2 py-0 font-medium text-xs"
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            g
+                          </span>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            dispatch({ type: 'REMOVE_ROW', id: row.id })
                           }
                           disabled={logged}
-                          className="h-8 w-20 text-right px-2 py-0 font-medium text-xs"
-                        />
-                        <span className="text-xs text-muted-foreground">g</span>
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
-
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          dispatch({ type: 'REMOVE_ROW', id: row.id })
-                        }
-                        disabled={logged}
-                        className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
                     </div>
-                  </div>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {photoSources.length > 0 && (
             <div className="flex items-center gap-2 pt-1">
@@ -770,90 +833,93 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
           )}
 
           {/* Save Mode Selector */}
-          <div className="space-y-1.5 pt-1">
-            <Label className="text-xs font-semibold text-foreground">
-              {t('foodPhoto.mode.label', { defaultValue: 'How to save' })}
-            </Label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setSaveMode('ingredients_and_meal')}
-                disabled={logged}
-                className={cn(
-                  'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
-                  saveMode === 'ingredients_and_meal'
-                    ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                    : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
-                )}
-              >
-                <span className="font-semibold text-foreground flex items-center gap-1">
-                  🍱{' '}
-                  {t('foodPhoto.mode.ingredientsAndMeal', {
-                    defaultValue: 'Ingredients + Meal',
-                  })}
-                </span>
-                <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
-                  {isMealDescription
-                    ? t('foodPhoto.mode.hintIngredientsAndMealLater', {
-                        defaultValue:
-                          'Each ingredient becomes its own food, and the meal is saved so you can log it again later.',
-                      })
-                    : t('foodPhoto.mode.hintIngredientsAndMeal', {
-                        defaultValue:
-                          'Each ingredient becomes its own food, and the meal is saved so you can log it again without a photo.',
-                      })}
-                </span>
-              </button>
+          {!estimate.matched_meal && (
+            <div className="space-y-1.5 pt-1">
+              <Label className="text-xs font-semibold text-foreground">
+                {t('foodPhoto.mode.label', { defaultValue: 'How to save' })}
+              </Label>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSaveMode('ingredients_and_meal')}
+                  disabled={logged}
+                  className={cn(
+                    'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
+                    saveMode === 'ingredients_and_meal'
+                      ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                      : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
+                  )}
+                >
+                  <span className="font-semibold text-foreground flex items-center gap-1">
+                    🍱{' '}
+                    {t('foodPhoto.mode.ingredientsAndMeal', {
+                      defaultValue: 'Ingredients + Meal',
+                    })}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
+                    {isMealDescription
+                      ? t('foodPhoto.mode.hintIngredientsAndMealLater', {
+                          defaultValue:
+                            'Each ingredient becomes its own food, and the meal is saved so you can log it again later.',
+                        })
+                      : t('foodPhoto.mode.hintIngredientsAndMeal', {
+                          defaultValue:
+                            'Each ingredient becomes its own food, and the meal is saved so you can log it again without a photo.',
+                        })}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setSaveMode('ingredients_only')}
-                disabled={logged}
-                className={cn(
-                  'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
-                  saveMode === 'ingredients_only'
-                    ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                    : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
-                )}
-              >
-                <span className="font-semibold text-foreground flex items-center gap-1">
-                  🥗{' '}
-                  {t('foodPhoto.mode.ingredientsOnly', {
-                    defaultValue: 'Ingredients only',
-                  })}
-                </span>
-                <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
-                  {t('foodPhoto.mode.hintIngredientsOnly', {
-                    defaultValue: 'Individual items without reusable template',
-                  })}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveMode('ingredients_only')}
+                  disabled={logged}
+                  className={cn(
+                    'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
+                    saveMode === 'ingredients_only'
+                      ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                      : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
+                  )}
+                >
+                  <span className="font-semibold text-foreground flex items-center gap-1">
+                    🥗{' '}
+                    {t('foodPhoto.mode.ingredientsOnly', {
+                      defaultValue: 'Ingredients only',
+                    })}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
+                    {t('foodPhoto.mode.hintIngredientsOnly', {
+                      defaultValue:
+                        'Individual items without reusable template',
+                    })}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setSaveMode('one_food')}
-                disabled={logged}
-                className={cn(
-                  'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
-                  saveMode === 'one_food'
-                    ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                    : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
-                )}
-              >
-                <span className="font-semibold text-foreground flex items-center gap-1">
-                  🍲{' '}
-                  {t('foodPhoto.mode.oneFood', {
-                    defaultValue: 'One food',
-                  })}
-                </span>
-                <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
-                  {t('foodPhoto.mode.hintOneFood', {
-                    defaultValue: 'Single merged food item for whole dish',
-                  })}
-                </span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setSaveMode('one_food')}
+                  disabled={logged}
+                  className={cn(
+                    'flex flex-col text-left p-2.5 rounded-xl border transition-all text-xs',
+                    saveMode === 'one_food'
+                      ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                      : 'border-border bg-background hover:bg-muted/50 text-muted-foreground'
+                  )}
+                >
+                  <span className="font-semibold text-foreground flex items-center gap-1">
+                    🍲{' '}
+                    {t('foodPhoto.mode.oneFood', {
+                      defaultValue: 'One food',
+                    })}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground mt-0.5 leading-tight">
+                    {t('foodPhoto.mode.hintOneFood', {
+                      defaultValue: 'Single merged food item for whole dish',
+                    })}
+                  </span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Action Buttons */}
           <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-border">
@@ -862,7 +928,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
               variant="outline"
               size="sm"
               onClick={() => setShowMealBuilderModal(true)}
-              disabled={logged}
+              disabled={logged || Boolean(estimate.matched_meal)}
               className="sm:w-1/2 text-xs gap-1.5 h-9"
             >
               <ExternalLink className="h-3.5 w-3.5" />
@@ -878,7 +944,10 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
               disabled={
                 logged ||
                 isLogging ||
-                (saveMode !== 'one_food' && rows.length === 0)
+                isLoggingTemplate ||
+                (!estimate.matched_meal &&
+                  saveMode !== 'one_food' &&
+                  rows.length === 0)
               }
               className={cn(
                 'sm:w-1/2 text-xs font-semibold gap-1.5 h-9 transition-all',
@@ -887,7 +956,7 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                   : 'bg-primary text-primary-foreground'
               )}
             >
-              {isLogging ? (
+              {isLogging || isLoggingTemplate ? (
                 <>
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   {t('common.saving', { defaultValue: 'Logging...' })}

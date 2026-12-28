@@ -38,6 +38,28 @@ jest.mock('../../src/hooks/useEstimateFoodPhoto', () => ({
   useEstimateFoodPhoto: jest.fn(),
 }));
 
+const noScale = {
+  available: false,
+  connected: false,
+  grams: null,
+  stable: null,
+  usable: false,
+};
+let mockLiveScale: {
+  available: boolean;
+  connected: boolean;
+  grams: number | null;
+  stable: boolean | null;
+  usable: boolean;
+} = noScale;
+jest.mock('../../src/hooks/useLiveScale', () => ({
+  useLiveScale: () => mockLiveScale,
+}));
+jest.mock('@react-navigation/native', () => ({
+  ...jest.requireActual('@react-navigation/native'),
+  useIsFocused: () => true,
+}));
+
 const mockBase64 = jest.fn().mockResolvedValue('AAAA-base64');
 jest.mock('expo-file-system', () => ({
   File: jest.fn().mockImplementation(() => ({
@@ -152,6 +174,7 @@ describe('FoodPhotoImproveScreen', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLiveScale = noScale;
     mockBase64.mockResolvedValue('AAAA-base64');
     navigation.getParent.mockReturnValue(parentNavigation);
     mockUseEstimate.mockReturnValue({
@@ -216,7 +239,7 @@ describe('FoodPhotoImproveScreen', () => {
 
     fireEvent.changeText(screen.getByPlaceholderText('e.g. 350'), '250');
     fireEvent.changeText(
-      screen.getByPlaceholderText(/salmon with lemon/),
+      screen.getByPlaceholderText(/large plate, cream sauce/),
       'yogurt and berries'
     );
     fireEvent.press(screen.getByText('Generate estimate'));
@@ -236,6 +259,72 @@ describe('FoodPhotoImproveScreen', () => {
     expect(input.signal).toBeInstanceOf(AbortSignal);
   });
 
+  describe('live scale', () => {
+    const steady = {
+      available: true,
+      connected: true,
+      grams: 312.4,
+      stable: true,
+      usable: true,
+    };
+
+    it('hides the scale row when the server has no scale', async () => {
+      const screen = renderScreen();
+      expect(screen.queryByTestId('live-scale-reading')).toBeNull();
+      fireEvent.press(screen.getByText('Generate estimate'));
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+      expect(mockMutate.mock.calls[0][0].useLiveScale).toBe(false);
+    });
+
+    it('shows the live weight and asks the server to use it', async () => {
+      mockLiveScale = steady;
+      const screen = renderScreen();
+      expect(screen.getByTestId('live-scale-reading')).toHaveTextContent(
+        'Scale: 312 g · steady'
+      );
+      fireEvent.press(screen.getByText('Generate estimate'));
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+      expect(mockMutate.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ useLiveScale: true, totalWeight: undefined })
+      );
+    });
+
+    it('says the scale is settling while the reading moves', () => {
+      mockLiveScale = { ...steady, stable: false, usable: false };
+      const screen = renderScreen();
+      expect(screen.getByTestId('live-scale-reading')).toHaveTextContent(
+        'Scale: 312 g · settling…'
+      );
+    });
+
+    it('does not use the scale once it is switched off', async () => {
+      mockLiveScale = steady;
+      const screen = renderScreen();
+      fireEvent(
+        screen.getByLabelText('Use scale weight'),
+        'valueChange',
+        false
+      );
+      fireEvent.press(screen.getByText('Generate estimate'));
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+      expect(mockMutate.mock.calls[0][0].useLiveScale).toBe(false);
+    });
+
+    it('a typed weight wins over the scale', async () => {
+      mockLiveScale = steady;
+      const screen = renderScreen();
+      fireEvent.changeText(screen.getByPlaceholderText('e.g. 350'), '250');
+      expect(
+        screen.getByText('The weight you typed is used instead.')
+      ).toBeTruthy();
+      fireEvent.press(screen.getByText('Generate estimate'));
+      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+      expect(mockMutate.mock.calls[0][0]).toEqual(
+        expect.objectContaining({ useLiveScale: false, totalWeight: 250 })
+      );
+    });
+  });
+
   it('shows the pending state (spinner, status message, cancel) while estimating', () => {
     mockUseEstimate.mockReturnValue({
       mutate: mockMutate,
@@ -246,7 +335,9 @@ describe('FoodPhotoImproveScreen', () => {
 
     expect(screen.queryByText('Generate estimate')).toBeNull();
     expect(screen.queryByPlaceholderText('e.g. 350')).toBeNull();
-    expect(screen.queryByPlaceholderText(/salmon with lemon/)).toBeNull();
+    expect(
+      screen.queryByPlaceholderText(/large plate, cream sauce/)
+    ).toBeNull();
 
     expect(screen.getByText('Reading your photo…')).toBeTruthy();
     expect(screen.getByText('Cancel')).toBeTruthy();

@@ -204,6 +204,16 @@ const FoodPhotoIngredientRow: React.FC<FoodPhotoIngredientRowProps> = ({
                   energyUnit: energyUnitLabel(energyUnit, t),
                 })}
           </Text>
+          {row.estimatedHidden ? (
+            <Text
+              className="text-text-secondary text-xs italic mt-0.5"
+              testID="ingredient-estimated-hidden"
+            >
+              {t('foodPhotoEstimate.ingredients.estimatedHidden', {
+                defaultValue: 'Not visible in the photo · estimated',
+              })}
+            </Text>
+          ) : null}
         </TouchableOpacity>
 
         <TouchableOpacity

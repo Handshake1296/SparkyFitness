@@ -792,6 +792,7 @@ export type FoodPhotoFlowParamList = {
         servingUnit: string;
         totalServings: number;
         consumedQuantity: number;
+        matchedMeal?: NonNullable<FoodPhotoEstimateResponse['matched_meal']>;
         /**
          * Nutrition as reviewed, for the confirmation recap. Items matched to a
          * saved food carry no nutrition of their own (the server snapshots it

@@ -153,6 +153,32 @@ describe('FoodPhotoEstimateReviewScreen', () => {
     expect(screen.queryByText(/Size judged from/)).toBeNull();
   });
 
+  it('shows the scale weight, the size reference and hidden components', () => {
+    const estimate = buildEstimate();
+    Object.assign(estimate, {
+      measured_weight: { grams: 412.3, source: 'live_scale' },
+      scale_reference: 'Dinner plate about 26 cm',
+    });
+    Object.assign(estimate.items[0], { is_estimated_hidden: true });
+    const screen = renderScreen(estimate);
+    expect(screen.getByTestId('estimate-measured-weight')).toHaveTextContent(
+      'Weighed on your scale: 412 g'
+    );
+    expect(screen.getByTestId('estimate-scale-reference')).toHaveTextContent(
+      'Size reference: Dinner plate about 26 cm'
+    );
+    expect(screen.getAllByTestId('ingredient-estimated-hidden')).toHaveLength(
+      1
+    );
+  });
+
+  it('shows none of them for an estimate without them', () => {
+    const screen = renderScreen(buildEstimate());
+    expect(screen.queryByTestId('estimate-measured-weight')).toBeNull();
+    expect(screen.queryByTestId('estimate-scale-reference')).toBeNull();
+    expect(screen.queryByTestId('ingredient-estimated-hidden')).toBeNull();
+  });
+
   /**
    * The screen now opens on the editable ingredient list. These cases cover the
    * single-food path, so they switch to "One food" first.

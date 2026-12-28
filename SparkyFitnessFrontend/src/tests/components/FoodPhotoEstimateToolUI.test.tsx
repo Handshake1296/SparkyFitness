@@ -34,6 +34,10 @@ jest.mock('@/hooks/Diary/useMealTypes', () => ({
   }),
 }));
 jest.mock('@/hooks/Diary/useFoodEntries', () => ({
+  useCreateFoodEntryMealMutation: () => ({
+    mutateAsync: jest.fn(),
+    isPending: false,
+  }),
   useSetFoodEntryImagesMutation: () => ({ mutateAsync: jest.fn() }),
   useSetFoodEntryMealImagesMutation: () => ({ mutateAsync: jest.fn() }),
 }));

@@ -2635,6 +2635,34 @@ describe('externalFoodSearchApi', () => {
       );
     });
 
+    test('asks for the live scale only for a photo with no typed weight', async () => {
+      mockGetActiveServerConfig.mockResolvedValue(testConfig);
+      mockFetch.mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(happyResponse),
+      });
+
+      await estimateFoodPhoto({
+        base64Image: 'AAAA',
+        mimeType: 'image/jpeg',
+        useLiveScale: true,
+      });
+      await estimateFoodPhoto({
+        base64Image: 'AAAA',
+        mimeType: 'image/jpeg',
+        totalWeight: 250,
+        weightUnit: 'g',
+        useLiveScale: true,
+      });
+
+      const bodies = mockFetch.mock.calls.map(
+        ([, init]) => JSON.parse(init.body) as Record<string, unknown>
+      );
+      expect(bodies[0].use_live_scale).toBe(true);
+      expect(bodies[1]).not.toHaveProperty('use_live_scale');
+    });
+
     test('sends a text-only description without an images key', async () => {
       mockGetActiveServerConfig.mockResolvedValue(testConfig);
       mockFetch.mockResolvedValue({

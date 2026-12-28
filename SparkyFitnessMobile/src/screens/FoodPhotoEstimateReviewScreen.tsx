@@ -140,7 +140,7 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
   const [mealName, setMealName] = useState(
     estimate.meal_summary || 'Photo estimate'
   );
-  const isCombined = saveMode === 'one_food';
+  const isCombined = !estimate.matched_meal && saveMode === 'one_food';
   const mode: 'grouped' | 'combined' = isCombined ? 'combined' : 'grouped';
   const {
     rows,
@@ -152,6 +152,7 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
     hasCompleteGrams,
     dispatch,
   } = useFoodPhotoIngredientDraft(estimate.items);
+  const displayedTotals = estimate.matched_meal ? estimate.totals : totals;
 
   // How the dish divides into portions, and how much of it is being logged.
   // Same serving model as any other meal: 'serving' means the user states the
@@ -400,6 +401,34 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
   };
 
   const handleGroupedNext = () => {
+    if (estimate.matched_meal) {
+      navigation.navigate('LogEntry', {
+        date,
+        mealTypeId: route.params.mealTypeId ?? undefined,
+        photoUris: route.params.photoUris,
+        mode: 'grouped',
+        mealName: mealName.trim() || estimate.matched_meal.meal_name,
+        notes: estimate.confidence_reason || undefined,
+        ingredients: [],
+        saveAsMeal: false,
+        servingSize: 1,
+        servingUnit: 'serving',
+        totalServings: 1,
+        consumedQuantity: 1,
+        matchedMeal: estimate.matched_meal,
+        nutrition: {
+          grams: estimate.totals.total_grams,
+          calories: estimate.totals.calories_kcal,
+          protein: estimate.totals.protein_g,
+          carbs: estimate.totals.carbs_g,
+          fat: estimate.totals.fat_g,
+          fiber: estimate.totals.fiber_g,
+          sugars: estimate.totals.sugar_g,
+        },
+      });
+      return;
+    }
+
     if (!servingsAreValid) {
       Toast.show({
         type: 'error',
@@ -565,6 +594,41 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
 
   const headerChildren = (
     <View>
+      {estimate.route ? (
+        <Text className="mb-2 text-text-secondary text-xs font-semibold uppercase">
+          {estimate.route === 'barcode'
+            ? t('foodPhotoEstimate.route.barcode', {
+                defaultValue: 'Barcode',
+              })
+            : estimate.route === 'template'
+              ? t('foodPhotoEstimate.route.template', {
+                  defaultValue: 'Saved meal',
+                })
+              : estimate.route === 'fast_with_scale'
+                ? t('foodPhotoEstimate.route.fast_with_scale', {
+                    defaultValue: 'With scale',
+                  })
+                : t('foodPhotoEstimate.route.strong_estimate', {
+                    defaultValue: 'Estimated',
+                  })}
+        </Text>
+      ) : null}
+      {estimate.measured_weight ? (
+        <Text
+          className="mb-2 text-text-secondary text-sm"
+          testID="estimate-measured-weight"
+        >
+          {estimate.measured_weight.source === 'live_scale'
+            ? t('foodPhotoEstimate.measuredWeight.liveScale', {
+                defaultValue: 'Weighed on your scale: {{grams}} g',
+                grams: Math.round(estimate.measured_weight.grams),
+              })
+            : t('foodPhotoEstimate.measuredWeight.entered', {
+                defaultValue: 'Weight you entered: {{grams}} g',
+                grams: Math.round(estimate.measured_weight.grams),
+              })}
+        </Text>
+      ) : null}
       <TouchableOpacity
         activeOpacity={0.7}
         onPress={() => setShowConfidenceReason((v) => !v)}
@@ -589,6 +653,17 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
           {estimate.confidence_reason}
         </Text>
       ) : null}
+      {estimate.scale_reference?.trim() ? (
+        <Text
+          className="text-text-secondary text-sm mt-2 px-1"
+          testID="estimate-scale-reference"
+        >
+          {t('foodPhotoEstimate.scaleReference', {
+            defaultValue: 'Size reference: {{reference}}',
+            reference: estimate.scale_reference.trim(),
+          })}
+        </Text>
+      ) : null}
       {estimate.user_weight_reconciliation ? (
         <Text className="text-text-secondary text-xs italic mt-2 px-1">
           {estimate.user_weight_reconciliation}
@@ -602,11 +677,14 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
     t('foodPhotoEstimate.ingredients.macroSummaryWithUnit', {
       defaultValue:
         '{{calories}} {{unit}} · {{protein}}P · {{carbs}}C · {{fat}}F',
-      calories: roundedEnergy(totals.calories_kcal * factor, energyUnit),
+      calories: roundedEnergy(
+        displayedTotals.calories_kcal * factor,
+        energyUnit
+      ),
       unit: energyUnitLabel(energyUnit, t),
-      protein: Math.round(totals.protein_g * factor),
-      carbs: Math.round(totals.carbs_g * factor),
-      fat: Math.round(totals.fat_g * factor),
+      protein: Math.round(displayedTotals.protein_g * factor),
+      carbs: Math.round(displayedTotals.carbs_g * factor),
+      fat: Math.round(displayedTotals.fat_g * factor),
     });
 
   const servingsBlock = (
@@ -963,7 +1041,29 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
         </Text>
       </View>
 
-      {mode === 'combined' ? (
+      {estimate.matched_meal ? (
+        <KeyboardAwareScrollView
+          contentContainerClassName="px-4 py-4"
+          bottomOffset={80}
+        >
+          <View className="mb-4 rounded-xl border border-primary/20 bg-primary/5 p-4">
+            <Text className="text-text-primary text-base font-semibold">
+              {t('foodPhotoEstimate.savedMealMatched', {
+                defaultValue: 'Matched saved meal: {{name}}',
+                name: estimate.matched_meal.meal_name,
+              })}
+            </Text>
+            <Text className="mt-1 text-text-secondary text-sm">
+              {t('foodPhotoEstimate.savedMealPortion', {
+                defaultValue: 'Suggested portion: {{quantity}} {{unit}}',
+                quantity: estimate.matched_meal.suggested_quantity,
+                unit: estimate.matched_meal.suggested_unit,
+              })}
+            </Text>
+          </View>
+          {headerChildren}
+        </KeyboardAwareScrollView>
+      ) : mode === 'combined' ? (
         // Combined mode is the original screen, untouched: one FoodForm
         // prefilled from the estimate totals.
         <FoodForm

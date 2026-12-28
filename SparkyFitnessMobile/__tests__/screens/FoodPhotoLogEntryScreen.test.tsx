@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClientProvider } from '@tanstack/react-query';
 import FoodPhotoLogEntryScreen from '../../src/screens/FoodPhotoLogEntryScreen';
 import { useAddFoodEntry } from '../../src/hooks/useAddFoodEntry';
+import { useAddFoodEntryMeal } from '../../src/hooks/useAddFoodEntryMeal';
 import { useMealTypes } from '../../src/hooks/useMealTypes';
 import { fetchDailyGoals } from '../../src/services/api/goalsApi';
 import type { SaveFoodPayload } from '../../src/services/api/foodsApi';
@@ -30,6 +31,9 @@ jest.mock('../../src/hooks/useCustomNutrients', () => ({
 }));
 jest.mock('../../src/hooks/useAddFoodEntry', () => ({
   useAddFoodEntry: jest.fn(),
+}));
+jest.mock('../../src/hooks/useAddFoodEntryMeal', () => ({
+  useAddFoodEntryMeal: jest.fn(),
 }));
 jest.mock('../../src/hooks/useMealTypes', () => ({
   useMealTypes: jest.fn(),
@@ -109,6 +113,7 @@ describe('FoodPhotoLogEntryScreen', () => {
     getParent: jest.fn(() => parentNavigation),
   } as any;
   const addEntryAsync = jest.fn().mockResolvedValue(undefined);
+  const addMealAsync = jest.fn().mockResolvedValue({ id: 'logged-meal-1' });
   const invalidateCache = jest.fn();
 
   beforeEach(() => {
@@ -127,6 +132,11 @@ describe('FoodPhotoLogEntryScreen', () => {
       addEntryAsync,
       isPending: false,
       invalidateCache,
+    });
+    (useAddFoodEntryMeal as jest.Mock).mockReturnValue({
+      addMealAsync,
+      isPending: false,
+      invalidateCache: jest.fn(),
     });
     (fetchDailyGoals as jest.Mock).mockResolvedValue({
       calories: 2000,
@@ -210,6 +220,66 @@ describe('FoodPhotoLogEntryScreen', () => {
       expect(addEntryAsync).toHaveBeenCalledTimes(1);
     });
     expect(addEntryAsync.mock.calls[0][0].entryImages).toBeUndefined();
+  });
+
+  it('logs a saved-meal match only after the user confirms the photo estimate', async () => {
+    const screen = render(
+      <QueryClientProvider client={createTestQueryClient()}>
+        <SafeAreaProvider initialMetrics={{ insets, frame }}>
+          <FoodPhotoLogEntryScreen
+            navigation={navigation}
+            route={{
+              key: 'k',
+              name: 'LogEntry',
+              params: {
+                date: '2026-05-18',
+                mode: 'grouped',
+                mealName: 'Saved bowl',
+                ingredients: [],
+                saveAsMeal: false,
+                servingSize: 1,
+                servingUnit: 'serving',
+                totalServings: 1,
+                consumedQuantity: 1,
+                matchedMeal: {
+                  meal_id: '00000000-0000-4000-8000-000000000001',
+                  meal_name: 'Saved bowl',
+                  suggested_quantity: 2,
+                  suggested_unit: 'servings',
+                },
+                nutrition: {
+                  grams: 350,
+                  calories: 500,
+                  protein: 20,
+                  carbs: 60,
+                  fat: 15,
+                  fiber: 5,
+                  sugars: 10,
+                },
+              },
+            }}
+          />
+        </SafeAreaProvider>
+      </QueryClientProvider>
+    );
+
+    fireEvent.press(screen.getByText('Save'));
+
+    await waitFor(() => expect(addMealAsync).toHaveBeenCalledTimes(1));
+    expect(addMealAsync).toHaveBeenCalledWith({
+      meal_template_id: '00000000-0000-4000-8000-000000000001',
+      meal_type: 'Breakfast',
+      meal_type_id: 'mt-1',
+      entry_date: '2026-05-18',
+      entry_time: null,
+      name: 'Saved bowl',
+      notes: null,
+      quantity: 2,
+      unit: 'servings',
+      foods: [],
+    });
+    expect(addEntryAsync).not.toHaveBeenCalled();
+    expect(parentNavigation.popToTop).toHaveBeenCalledTimes(1);
   });
 
   it('renders the recap from saveFoodPayload (not from estimate)', () => {

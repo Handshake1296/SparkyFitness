@@ -36,6 +36,8 @@ export interface IngredientDraftRow {
   assumptions: string[];
   /** Size the weight was worked out from; only for photos with a table scale. */
   measuredSize?: { lengthCm: number; widthCm: number; heightCm: number };
+  /** The model added this component without seeing it (oil, butter, sauce). */
+  estimatedHidden?: boolean;
 
   grams: number;
   macros: PortionMacros;
@@ -171,6 +173,7 @@ function toRow(item: FoodPhotoEstimateItem, index: number): IngredientDraftRow {
           },
         }
       : {}),
+    ...(item.is_estimated_hidden ? { estimatedHidden: true } : {}),
     grams,
     macros,
     aiGrams: grams,

@@ -33,9 +33,26 @@ import { FoodAssistantState } from '@/components/ai/FoodAssistantState';
 import { MessagePart, ImagePart } from '@/types/Chatbot_types';
 import { type UIMessage } from 'ai';
 import { resizeImageBase64 } from '@/utils/imageResize';
+import { decodeBarcodeFromImage } from '@/lib/scannerEngines/decodeBarcodeImage';
 import { getChatConversationId } from '@/utils/chatConversationId';
 
 import { useTranslation } from 'react-i18next';
+
+function imageDataUrlToBlob(dataUrl: string, mediaType: string): Blob {
+  const separator = dataUrl.indexOf(',');
+  const header = dataUrl.slice(0, separator).toLowerCase();
+  if (
+    separator < 0 ||
+    !header.startsWith(`data:${mediaType.toLowerCase()};`) ||
+    !header.includes(';base64')
+  ) {
+    throw new Error('Expected a base64 image data URL.');
+  }
+  const binary = atob(dataUrl.slice(separator + 1));
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: mediaType });
+}
+
 interface SparkyChatInnerProps {
   activeAIServiceSetting: {
     id: string;
@@ -164,6 +181,30 @@ const SparkyChatInner = ({
             return message;
           })
         );
+        let foodPhotoBarcode: string | undefined;
+        for (const message of [...processedMessages].reverse()) {
+          if (message.role !== 'user' || !message.parts) continue;
+          const imagePart = [...message.parts]
+            .reverse()
+            .find(
+              (part) =>
+                part.type === 'file' &&
+                part.mediaType?.startsWith('image/') &&
+                part.url?.startsWith('data:image/')
+            );
+          if (!imagePart || imagePart.type !== 'file' || !imagePart.url) {
+            continue;
+          }
+          try {
+            const decoded = await decodeBarcodeFromImage(
+              imageDataUrlToBlob(imagePart.url, imagePart.mediaType)
+            );
+            if (decoded.status === 'found') foodPhotoBarcode = decoded.code;
+          } catch (error) {
+            console.warn('Food photo barcode decoding failed.', error);
+          }
+          break;
+        }
 
         return {
           body: {
@@ -180,6 +221,7 @@ const SparkyChatInner = ({
                 ? `${activeUserId ?? ''}:${coachId}`
                 : (activeUserId ?? '')
             ),
+            foodPhotoBarcode,
             messages: processedMessages,
           },
         };

@@ -4511,8 +4511,15 @@
     "totalWeightOptional": "Total weight (optional)",
     "weightPlaceholder": "e.g. 350",
     "descriptionOptional": "Description (optional)",
-    "descriptionExamples": "Include oils, butter, cream, sauces, toppings, sides, or restaurant names.",
-    "descriptionPlaceholder": "e.g. salmon with lemon dill cream sauce",
+    "descriptionExamples": "Include oils, butter, cream, sauces, toppings, sides, plate size, how much you ate, or restaurant names.",
+    "descriptionPlaceholder": "e.g. large plate, cream sauce, ate half",
+    "liveScale": {
+      "title": "Use scale weight",
+      "notConnected": "Scale: no reading",
+      "stable": "Scale: {{grams}} g · steady",
+      "settling": "Scale: {{grams}} g · settling…",
+      "typedWins": "The weight you typed is used instead."
+    },
     "generateEstimate": "Generate estimate",
     "takePhoto": "Take photo",
     "chooseFromLibrary": "Choose from library",
@@ -6519,6 +6526,19 @@
   },
   "foodPhotoEstimate": {
     "title": "Review estimate",
+    "savedMealMatched": "Matched saved meal: {{name}}",
+    "savedMealPortion": "Suggested portion: {{quantity}} {{unit}}",
+    "route": {
+      "barcode": "Barcode",
+      "template": "Saved meal",
+      "fast_with_scale": "With scale",
+      "strong_estimate": "Estimated"
+    },
+    "measuredWeight": {
+      "liveScale": "Weighed on your scale: {{grams}} g",
+      "entered": "Weight you entered: {{grams}} g"
+    },
+    "scaleReference": "Size reference: {{reference}}",
     "confidence": {
       "good": "Good",
       "fair": "Fair",
@@ -6566,6 +6586,7 @@
       "count_other": "{{count}} ingredients",
       "totals": "Total",
       "rowSummaryWithUnit": "{{grams}} g · {{calories}} {{energyUnit}}",
+      "estimatedHidden": "Not visible in the photo · estimated",
       "macroSummaryWithUnit": "{{calories}} {{unit}} · {{protein}}P · {{carbs}}C · {{fat}}F",
       "addFood": "Add Food",
       "addedFood": "Food",

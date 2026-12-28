@@ -17,6 +17,7 @@ import CalendarSheet, {
 } from '../components/CalendarSheet';
 import { FooterSaveBar } from '../components/FormScreenChrome';
 import { useAddFoodEntry } from '../hooks/useAddFoodEntry';
+import { useAddFoodEntryMeal } from '../hooks/useAddFoodEntryMeal';
 import { useCreatePhotoLoggedMeal } from '../hooks/useCreatePhotoLoggedMeal';
 import { useMealTypes } from '../hooks/useMealTypes';
 import { usePreferences } from '../hooks';
@@ -37,6 +38,9 @@ import type {
   RootStackParamList,
 } from '../types/navigation';
 import { closeFoodPhotoFlow } from '../utils/closeFoodPhotoFlow';
+import { setFoodEntryMealImages } from '../services/api/entryImagesApi';
+import { addLog } from '../services/LogService';
+import { isPendingEntryId } from '../offline/foodEntryHandOver';
 
 function saveFoodPayloadToDisplayValues(p: SaveFoodPayload): FoodDisplayValues {
   return {
@@ -85,6 +89,8 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
   const displayBrand = isGrouped ? null : params.saveFoodPayload.brand;
 
   const { mealTypes, defaultMealTypeId } = useMealTypes();
+  const { addMealAsync, isPending: isLoggingMatchedMeal } =
+    useAddFoodEntryMeal();
   const [selectedMealTypeId, setSelectedMealTypeId] = useState<string | null>(
     null
   );
@@ -239,7 +245,7 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
       : t('foodPhotoLogEntry.selectMeal', { defaultValue: 'Select Meal' });
   }, [mealTypes, selectedMealTypeId, t]);
 
-  const isPending = isAddingFood || isLoggingEstimate;
+  const isPending = isAddingFood || isLoggingEstimate || isLoggingMatchedMeal;
 
   const handleSave = async () => {
     if (isPending) return;
@@ -262,6 +268,48 @@ const FoodPhotoLogEntryScreen: React.FC<Props> = ({ navigation, route }) => {
         (mt) => mt.id === selectedMealTypeId
       );
       try {
+        if (params.matchedMeal) {
+          const loggedMeal = await addMealAsync({
+            meal_template_id: params.matchedMeal.meal_id,
+            meal_type: selectedMealType?.name ?? '',
+            meal_type_id: selectedMealTypeId,
+            entry_date: entryDate,
+            entry_time: null,
+            name: params.mealName,
+            notes: params.notes ?? null,
+            quantity: params.matchedMeal.suggested_quantity,
+            unit: params.matchedMeal.suggested_unit,
+            foods: [],
+          });
+          if (!isPendingEntryId(loggedMeal.id) && params.photoUris?.length) {
+            const { order, newUris } = splitPickerImages(
+              params.photoUris.map(toNewImage)
+            );
+            try {
+              await setFoodEntryMealImages(loggedMeal.id, order, newUris);
+            } catch (error) {
+              void addLog(
+                'Meal photo upload failed after logging matched meal',
+                'ERROR',
+                [error instanceof Error ? error.message : String(error)]
+              );
+              Toast.show({
+                type: 'error',
+                text1: t('foodEntryAdd.errors.entryPhotoNotSaved', {
+                  defaultValue:
+                    'Entry logged, but the photo could not be saved',
+                }),
+              });
+            }
+          }
+          fireSuccessHaptic();
+          closeFoodPhotoFlow(
+            navigation.getParent<
+              NativeStackNavigationProp<RootStackParamList>
+            >()
+          );
+          return;
+        }
         await logEstimateAsync({
           photoUris: params.photoUris,
           payload: {

@@ -50,6 +50,9 @@ import {
 import type { FoodPhotoScaleContext } from '@workspace/shared';
 import { formatArLength } from '../utils/arScaleLabel';
 import { usePreferences } from '../hooks/usePreferences';
+import { useLiveScale } from '../hooks/useLiveScale';
+import Switch from '../components/ui/Switch';
+import { useIsFocused } from '@react-navigation/native';
 import { closeFoodPhotoFlow } from '../utils/closeFoodPhotoFlow';
 
 type Props = FoodPhotoFlowScreenProps<'Improve'>;
@@ -185,6 +188,14 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
   const [description, setDescription] = useState<string>(
     route.params.initialDescription ?? ''
   );
+  // The Home Assistant scale, polled while this screen is in front. Its
+  // weight is sent only when it has settled and no weight was typed.
+  const isFocused = useIsFocused();
+  const liveScale = useLiveScale(isFocused);
+  const [useScaleWeight, setUseScaleWeight] = useState(true);
+  const typedWeight = totalWeight.trim() !== '';
+  const scaleWeightActive =
+    liveScale.available && useScaleWeight && !typedWeight;
 
   const mutation = useEstimateFoodPhoto();
 
@@ -514,6 +525,7 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
         totalWeight: payloadWeight,
         weightUnit: payloadWeight !== undefined ? weightUnit : undefined,
         scaleContext: activeScaleContext,
+        useLiveScale: scaleWeightActive,
         signal: controller.signal,
       },
       {
@@ -804,6 +816,52 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
               })}
             </Text>
 
+            {liveScale.available && (
+              <View className="mb-4 rounded-xl border border-border-subtle p-3">
+                <View className="flex-row items-center justify-between">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-text-primary text-base font-semibold">
+                      {t('foodPhotoImprove.liveScale.title', {
+                        defaultValue: 'Use scale weight',
+                      })}
+                    </Text>
+                    <Text
+                      className="text-text-secondary text-sm mt-1"
+                      testID="live-scale-reading"
+                    >
+                      {!liveScale.connected
+                        ? t('foodPhotoImprove.liveScale.notConnected', {
+                            defaultValue: 'Scale: no reading',
+                          })
+                        : liveScale.usable
+                          ? t('foodPhotoImprove.liveScale.stable', {
+                              defaultValue: 'Scale: {{grams}} g · steady',
+                              grams: Math.round(liveScale.grams ?? 0),
+                            })
+                          : t('foodPhotoImprove.liveScale.settling', {
+                              defaultValue: 'Scale: {{grams}} g · settling…',
+                              grams: Math.round(liveScale.grams ?? 0),
+                            })}
+                    </Text>
+                    {typedWeight && useScaleWeight && (
+                      <Text className="text-text-secondary text-xs mt-1">
+                        {t('foodPhotoImprove.liveScale.typedWins', {
+                          defaultValue: 'The weight you typed is used instead.',
+                        })}
+                      </Text>
+                    )}
+                  </View>
+                  <Switch
+                    value={useScaleWeight}
+                    onValueChange={setUseScaleWeight}
+                    accessibilityLabel={t('foodPhotoImprove.liveScale.title', {
+                      defaultValue: 'Use scale weight',
+                    })}
+                  />
+                </View>
+              </View>
+            )}
+
             <Text className="text-text-primary text-base font-semibold mb-2">
               {t('foodPhotoImprove.totalWeightOptional', {
                 defaultValue: 'Total weight (optional)',
@@ -837,13 +895,13 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
             <Text className="text-text-secondary text-sm mb-2 leading-5">
               {t('foodPhotoImprove.descriptionExamples', {
                 defaultValue:
-                  'Include oils, butter, cream, sauces, toppings, sides, or restaurant names.',
+                  'Include oils, butter, cream, sauces, toppings, sides, plate size, how much you ate, or restaurant names.',
               })}
             </Text>
             <FormInput
               className="mb-1"
               placeholder={t('foodPhotoImprove.descriptionPlaceholder', {
-                defaultValue: 'e.g. salmon with lemon dill cream sauce',
+                defaultValue: 'e.g. large plate, cream sauce, ate half',
               })}
               value={description}
               onChangeText={setDescription}
