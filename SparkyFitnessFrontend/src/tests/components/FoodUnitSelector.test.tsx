@@ -13,9 +13,34 @@ import type { Food, FoodVariant } from '@/types/food';
 let mockQuantityMode: 'current' | 'serving' | 'last_used' | 'blank' = 'current';
 let mockLastPortion:
   { quantity: number; unit: string; variant_id: string | null } | undefined;
+let mockLiveScale = {
+  available: false,
+  grams: null as number | null,
+  volumeMl: null as number | null,
+  unit: null as string | null,
+  connected: false,
+  stable: null as boolean | null,
+  isRemoval: false,
+  isDirty: false,
+  quantity: null as number | null,
+  keep: jest.fn(),
+  reset: jest.fn(),
+  markDirty: jest.fn(),
+};
+let mockScaleQuantityCallback: ((quantity: number | null) => void) | undefined;
 jest.mock('@/components/UnitCombobox', () =>
   jest.requireActual('@/tests/mocks/unitCombobox')
 );
+jest.mock('@/hooks/Foods/useLiveScale', () => ({
+  useLiveScale: (
+    _enabled: boolean,
+    _displayUnit: string,
+    onScaleQuantity?: (quantity: number | null) => void
+  ) => {
+    mockScaleQuantityCallback = onScaleQuantity;
+    return mockLiveScale;
+  },
+}));
 jest.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: { id: 'user-1', activeUserId: 'user-1' } }),
 }));
@@ -221,6 +246,23 @@ describe('FoodUnitSelector', () => {
     jest.clearAllMocks();
     mockQuantityMode = 'current';
     mockLastPortion = undefined;
+    mockScaleQuantityCallback = undefined;
+    mockLiveScale = {
+      available: false,
+      grams: null,
+      volumeMl: null,
+      unit: null,
+      connected: false,
+      stable: null,
+      isRemoval: false,
+      isDirty: false,
+      quantity: null,
+      keep: jest.fn(),
+      reset: jest.fn(),
+      markDirty: jest.fn(() => {
+        mockLiveScale.isDirty = true;
+      }),
+    };
   });
 
   describe('starting quantity (#3929)', () => {
@@ -236,6 +278,69 @@ describe('FoodUnitSelector', () => {
     it('starts from the serving size by default', async () => {
       mockFetchQuery.mockResolvedValue([]);
       await renderSelector(food());
+
+      expect(screen.getByLabelText(/^Quantity$/i)).toHaveValue('100');
+    });
+
+    it('fills an untouched amount from a connected scale reading', async () => {
+      mockFetchQuery.mockResolvedValue([]);
+      mockLiveScale = {
+        ...mockLiveScale,
+        available: true,
+        connected: true,
+        grams: 25,
+        unit: 'g',
+        quantity: 25,
+      };
+      await renderSelector(food());
+      act(() => mockScaleQuantityCallback?.(25));
+
+      expect(screen.getByLabelText(/^Quantity$/i)).toHaveValue('25');
+    });
+
+    it('does not replace a manually typed amount with a later scale reading', async () => {
+      mockFetchQuery.mockResolvedValue([]);
+      const sameFood = food();
+      mockLiveScale = {
+        ...mockLiveScale,
+        available: true,
+        connected: true,
+        grams: 25,
+        unit: 'g',
+        quantity: 25,
+      };
+      const { rerender } = await renderSelector(sameFood);
+      act(() => mockScaleQuantityCallback?.(25));
+      const quantity = screen.getByLabelText(/^Quantity$/i);
+      fireEvent.change(quantity, { target: { value: '31' } });
+      expect(mockLiveScale.markDirty).toHaveBeenCalled();
+
+      mockLiveScale = { ...mockLiveScale, grams: 200, quantity: 200 };
+      act(() => mockScaleQuantityCallback?.(200));
+      rerender(
+        <FoodUnitSelector
+          food={sameFood}
+          open={true}
+          onOpenChange={jest.fn()}
+          onSelect={jest.fn()}
+        />
+      );
+
+      expect(quantity).toHaveValue('31');
+    });
+
+    it('does not replace a serving amount with a zero scale reading', async () => {
+      mockFetchQuery.mockResolvedValue([]);
+      mockLiveScale = {
+        ...mockLiveScale,
+        available: true,
+        connected: true,
+        grams: 0,
+        unit: 'g',
+        quantity: 0,
+      };
+      await renderSelector(food());
+      act(() => mockScaleQuantityCallback?.(0));
 
       expect(screen.getByLabelText(/^Quantity$/i)).toHaveValue('100');
     });

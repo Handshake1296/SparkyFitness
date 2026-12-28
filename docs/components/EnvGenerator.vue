@@ -16,6 +16,7 @@ const enableOidc = ref(false);
 const enableSmtp = ref(false);
 const enableOutboundProxy = ref(false);
 const enableGarmin = ref(false);
+const enableHomeAssistantScale = ref(false);
 
 // --- 1. Database Credentials (Always Core) ---
 const dbName = ref("sparkyfitness_db");
@@ -129,6 +130,13 @@ const garminUrl = ref("http://sparkyfitness-garmin:8000");
 const garminPort = ref("8000");
 const garminIsCn = ref(false);
 
+// --- 11. Home Assistant Scale Proxy (Optional) ---
+const homeAssistantUrl = ref("http://homeassistant.local:8123");
+const homeAssistantToken = ref("");
+const homeAssistantScaleEntityId = ref("");
+const homeAssistantStableEntityId = ref("");
+const homeAssistantScaleAdminOnly = ref(false);
+
 // UI State
 const copied = ref(false);
 const showSecrets = ref(false);
@@ -236,6 +244,7 @@ function applyPreset(preset: "simple" | "full") {
     enableSmtp.value = false;
     enableOutboundProxy.value = false;
     enableGarmin.value = false;
+    enableHomeAssistantScale.value = false;
     garminIsCn.value = false;
     realIpHeader.value = "none";
     trustedProxies.value = "";
@@ -258,6 +267,7 @@ function applyPreset(preset: "simple" | "full") {
     enableSmtp.value = true;
     enableOutboundProxy.value = true;
     enableGarmin.value = true;
+    enableHomeAssistantScale.value = false;
     garminIsCn.value = false;
   }
 }
@@ -316,7 +326,8 @@ const generatedEnv = computed(() => {
     !enableOidc.value &&
     !enableSmtp.value &&
     !enableOutboundProxy.value &&
-    !enableGarmin.value;
+    !enableGarmin.value &&
+    !enableHomeAssistantScale.value;
 
   if (isMinimal) {
     return `# =================================================================
@@ -451,6 +462,20 @@ GARMIN_SERVICE_PORT=${garminPort.value}
 `;
     if (garminIsCn.value) {
       out += `GARMIN_SERVICE_IS_CN=true\n`;
+    }
+  }
+
+  if (enableHomeAssistantScale.value) {
+    out += `\n# --- Home Assistant Scale Proxy ---
+SPARKY_FITNESS_HA_URL=${homeAssistantUrl.value}
+SPARKY_FITNESS_HA_TOKEN=${homeAssistantToken.value}
+SPARKY_FITNESS_HA_SCALE_ENTITY_ID=${homeAssistantScaleEntityId.value}
+`;
+    if (homeAssistantStableEntityId.value.trim()) {
+      out += `SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID=${homeAssistantStableEntityId.value.trim()}\n`;
+    }
+    if (homeAssistantScaleAdminOnly.value) {
+      out += `SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY=true\n`;
     }
   }
 
@@ -1513,6 +1538,90 @@ onMounted(() => {
               >Only for accounts on Garmin's China service. Leave off everywhere
               else.</span
             >
+          </div>
+        </div>
+      </div>
+      <!-- Optional: Home Assistant Scale Proxy -->
+      <div
+        :class="['module-card', { active: enableHomeAssistantScale }]"
+      >
+        <div
+          class="module-header"
+          @click="enableHomeAssistantScale = !enableHomeAssistantScale"
+        >
+          <label class="module-toggle" @click.stop>
+            <input v-model="enableHomeAssistantScale" type="checkbox" />
+            <span class="module-title">Home Assistant Scale Proxy</span>
+          </label>
+          <span class="module-badge">{{
+            enableHomeAssistantScale ? "Enabled" : "Click to Enable"
+          }}</span>
+        </div>
+        <div v-if="enableHomeAssistantScale" class="module-body">
+          <div class="field-explanation">
+            Reads a scale entity from Home Assistant for food logging. Keep the
+            long-lived access token private. To use a mounted secret file,
+            replace the generated token setting with
+            <code>SPARKY_FITNESS_HA_TOKEN_FILE</code>.
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label
+                >Home Assistant URL
+                <code class="var-badge">SPARKY_FITNESS_HA_URL</code></label
+              >
+              <input
+                v-model="homeAssistantUrl"
+                type="text"
+                class="text-input font-mono"
+                placeholder="http://homeassistant.local:8123"
+              />
+            </div>
+            <div class="form-group">
+              <label
+                >Long-lived access token
+                <code class="var-badge">SPARKY_FITNESS_HA_TOKEN</code></label
+              >
+              <input
+                v-model="homeAssistantToken"
+                type="password"
+                class="text-input font-mono"
+                autocomplete="new-password"
+              />
+            </div>
+            <div class="form-group">
+              <label
+                >Scale entity ID
+                <code class="var-badge">SPARKY_FITNESS_HA_SCALE_ENTITY_ID</code></label
+              >
+              <input
+                v-model="homeAssistantScaleEntityId"
+                type="text"
+                class="text-input font-mono"
+                placeholder="sensor.kitchen_scale_measurement"
+              />
+            </div>
+            <div class="form-group">
+              <label
+                >Stable entity ID (optional)
+                <code class="var-badge">SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID</code></label
+              >
+              <input
+                v-model="homeAssistantStableEntityId"
+                type="text"
+                class="text-input font-mono"
+                placeholder="binary_sensor.kitchen_scale_stable"
+              />
+            </div>
+          </div>
+          <div class="checkbox-group" style="margin-top: 12px">
+            <label class="checkbox-label">
+              <input v-model="homeAssistantScaleAdminOnly" type="checkbox" />
+              <span class="checkbox-text">
+                Restrict scale access to admins
+                <code class="var-badge">SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY=true</code>
+              </span>
+            </label>
           </div>
         </div>
       </div>

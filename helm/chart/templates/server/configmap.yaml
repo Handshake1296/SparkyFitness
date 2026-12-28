@@ -67,6 +67,14 @@ data:
   GARMIN_MICROSERVICE_URL: "http://{{ include "sparkyfitness.fullname" . }}-garmin:{{ .Values.garmin.port }}"
   GARMIN_SERVICE_IS_CN: {{ .Values.config.garmin.isChinaRegion | quote }}
   {{- end }}
+  {{- if .Values.config.homeAssistantScale.enabled }}
+  SPARKY_FITNESS_HA_URL: {{ required "config.homeAssistantScale.url is required when the Home Assistant scale is enabled" .Values.config.homeAssistantScale.url | quote }}
+  SPARKY_FITNESS_HA_SCALE_ENTITY_ID: {{ required "config.homeAssistantScale.scaleEntityId is required when the Home Assistant scale is enabled" .Values.config.homeAssistantScale.scaleEntityId | quote }}
+  {{- with .Values.config.homeAssistantScale.stableEntityId }}
+  SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID: {{ . | quote }}
+  {{- end }}
+  SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY: {{ .Values.config.homeAssistantScale.adminOnly | quote }}
+  {{- end }}
   {{- with .Values.config.rateLimiting.windowMs }}
   SPARKY_FITNESS_API_KEY_RATELIMIT_WINDOW_MS: {{ . | quote }}
   {{- end }}

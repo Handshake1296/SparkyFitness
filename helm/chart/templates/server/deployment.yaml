@@ -147,6 +147,13 @@ spec:
                 secretKeyRef:
                   name: {{ include "sparkyfitness.appSecretName" . }}
                   key: {{ .Values.server.secrets.existingSecretKeys.betterAuthSecret | default "better_auth_secret" }}
+            {{- if .Values.config.homeAssistantScale.enabled }}
+            - name: SPARKY_FITNESS_HA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "config.homeAssistantScale.tokenSecretName is required when the Home Assistant scale is enabled" .Values.config.homeAssistantScale.tokenSecretName }}
+                  key: {{ .Values.config.homeAssistantScale.tokenSecretKey | default "token" }}
+            {{- end }}
             # --- App database credentials (limited-privilege user) ---
             - name: SPARKY_FITNESS_APP_DB_USER
               valueFrom:

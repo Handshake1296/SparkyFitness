@@ -147,6 +147,22 @@ config:
     networkPolicy:
       to: []
 
+  # -- Home Assistant scale proxy (optional)
+  homeAssistantScale:
+    enabled: false
+    # -- Home Assistant origin, without a path
+    url: ""
+    # -- Home Assistant scale entity ID
+    scaleEntityId: ""
+    # -- Optional binary sensor entity ID that reports scale stability
+    stableEntityId: ""
+    # -- Restrict scale readings to server admins
+    adminOnly: false
+    # -- Existing Kubernetes Secret containing the long-lived access token
+    tokenSecretName: ""
+    # -- Key in tokenSecretName
+    tokenSecretKey: token
+
   # -- API key rate limiting (leave empty for app defaults: 100 req / 60s)
   rateLimiting:
     windowMs: ""

@@ -146,6 +146,18 @@ Connect to the Python-based Garmin sync microservice bundled in `docker-compose.
 - **`GARMIN_MICROSERVICE_URL`**: Microservice endpoint URL (e.g., `http://sparkyfitness-garmin:8000`).
 - **`GARMIN_SERVICE_PORT`**: Microservice port. Defaults to `8000`.
 
+### Home Assistant Scale Proxy `[Backend]` {#home-assistant-scale-proxy}
+
+Connect a scale entity from your Home Assistant instance to the web food quantity selector. Leave these variables unset to keep the proxy unavailable. The URL, token, and scale entity ID must be set together.
+
+- **`SPARKY_FITNESS_HA_URL`**: Home Assistant origin, such as `http://homeassistant.local:8123`. Do not include a path or credentials.
+- **`SPARKY_FITNESS_HA_TOKEN`**: Home Assistant long-lived access token. Keep it private. You can instead set **`SPARKY_FITNESS_HA_TOKEN_FILE`** to the path of a mounted secret file; the server loads it at startup.
+- **`SPARKY_FITNESS_HA_SCALE_ENTITY_ID`**: The scale's measurement sensor entity ID.
+- **`SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID`**: Optional binary sensor entity ID that reports a stable reading. If omitted, the reading has no stability state.
+- **`SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY`**: Set to `true` to restrict scale status, current readings, and live streams to administrators. Defaults to `false`; consider enabling it on multi-user servers.
+
+The server connects to Home Assistant's WebSocket API and relays only the configured scale entities. The scale API is available only to the signed-in account, not while acting as a family member or from the demo account. For Docker Compose, these variables are passed through by both production and development compose files. For Helm, enable `config.homeAssistantScale` and provide the token with an existing Kubernetes Secret.
+
 ### Module 7: ⏱️ Sign-in & API Key Rate Limiting `[Backend]`
 
 Customizes rate-limiting thresholds for logins, two-factor verification, and external automation API keys:

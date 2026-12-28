@@ -40,6 +40,7 @@ export * from './schemas/api/FoodEntries.api.zod.ts';
 export * from './schemas/api/FoodEntryCopy.api.zod.ts';
 export * from './schemas/api/MealCopy.api.zod.ts';
 export * from './schemas/api/FoodPhotoEstimate.api.zod.ts';
+export * from './schemas/api/Scale.api.zod.ts';
 export * from './schemas/api/SupplementLookup.api.zod.ts';
 export * from './schemas/api/SupplementLabelScan.api.zod.ts';
 export * from './schemas/api/NutritionLabelScan.api.zod.ts';

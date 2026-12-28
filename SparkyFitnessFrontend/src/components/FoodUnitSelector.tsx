@@ -59,6 +59,7 @@ import {
   getAiConfidenceLabel,
   getAiEstimateLabel,
 } from '@/utils/aiConfidenceLabels';
+import { useLiveScale } from '@/hooks/Foods/useLiveScale';
 
 // Confidence tone classes for the saved-AI-variant indicator beside the unit.
 const AI_PICKER_ICON_TONE_CLASSES: Record<ConfidenceTone, string> = {
@@ -899,6 +900,41 @@ const FoodUnitSelector = ({
   // offered on a unit the food already has.
   const cookedSectionShown =
     showCookedWeight && !isConverting && isCookedWeightUnit(displayUnit);
+  const liveScale = useLiveScale(open, displayUnit, (scaleQuantity) => {
+    if (
+      !open ||
+      quantityEdited.current ||
+      initialQuantity !== undefined ||
+      preserveInitialAmountUnit ||
+      isConverting ||
+      (cookedSectionShown && cookedEnabled) ||
+      scaleQuantity === null ||
+      !Number.isFinite(scaleQuantity) ||
+      scaleQuantity < 0.01
+    ) {
+      return;
+    }
+    setQuantity(scaleQuantity);
+  });
+  const resetScaleDirtyState = liveScale.reset;
+  useEffect(() => {
+    if (open) resetScaleDirtyState();
+  }, [food?.id, open, resetScaleDirtyState]);
+  const scaleConnected = liveScale.connected;
+  const scaleQuantity = liveScale.quantity;
+  const keepScaleReading = liveScale.keep;
+  const keepScaleWeight = useCallback(() => {
+    if (
+      scaleConnected &&
+      scaleQuantity !== null &&
+      Number.isFinite(scaleQuantity) &&
+      scaleQuantity >= 0.01
+    ) {
+      quantityEdited.current = true;
+      setQuantity(scaleQuantity);
+      keepScaleReading();
+    }
+  }, [keepScaleReading, scaleConnected, scaleQuantity]);
   useOnChange([cookedSectionShown], () => {
     if (cookedSectionShown) return;
     setCookedEnabled(false);
@@ -1043,9 +1079,62 @@ const FoodUnitSelector = ({
                           unit: displayUnit,
                         };
                       quantityEdited.current = true;
+                      liveScale.markDirty();
                       setQuantity(newQuantity);
                     }}
                   />
+                  {open && liveScale.available && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <span role="status" className="text-muted-foreground">
+                        {liveScale.connected
+                          ? t('foodUnitSelector.scaleConnected', {
+                              defaultValue: 'Scale connected',
+                            })
+                          : t('foodUnitSelector.scaleDisconnected', {
+                              defaultValue: 'Scale unavailable',
+                            })}
+                      </span>
+                      {liveScale.stable === true && (
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          {t('foodUnitSelector.scaleStable', {
+                            defaultValue: 'Stable',
+                          })}
+                        </span>
+                      )}
+                      {liveScale.isRemoval && (
+                        <span className="text-amber-700 dark:text-amber-300">
+                          {t('foodUnitSelector.scaleRemoval', {
+                            defaultValue: 'Removed (tare)',
+                          })}
+                        </span>
+                      )}
+                      {liveScale.connected &&
+                        liveScale.quantity === null &&
+                        liveScale.unit && (
+                          <span className="text-amber-700 dark:text-amber-300">
+                            {t('foodUnitSelector.scaleUnitHint', {
+                              unit: liveScale.unit,
+                              defaultValue:
+                                'Set the scale to g or oz to use this reading ({{unit}}).',
+                            })}
+                          </span>
+                        )}
+                      {liveScale.connected &&
+                        liveScale.quantity !== null &&
+                        liveScale.quantity >= 0.01 && (
+                          <Button
+                            type="button"
+                            variant="link"
+                            className="h-auto p-0"
+                            onClick={keepScaleWeight}
+                          >
+                            {t('foodUnitSelector.keepScaleWeight', {
+                              defaultValue: 'Use scale weight',
+                            })}
+                          </Button>
+                        )}
+                    </div>
+                  )}
                   {preserveInitialAmountUnit &&
                     (initialQuantity === undefined ||
                       initialAmountFactor === null) && (
