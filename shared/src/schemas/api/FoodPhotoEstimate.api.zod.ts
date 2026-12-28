@@ -12,6 +12,7 @@ import { z } from 'zod';
  * response schema is identical in both modes.
  */
 export const FOOD_ESTIMATE_TEXT_MAX_LENGTH = 1000;
+export const MEAL_TEMPLATE_GATE_MIN_CONFIDENCE = 0.9;
 
 export const foodPhotoEstimateConfidenceSchema = z.enum([
   'high',
@@ -181,6 +182,21 @@ export const foodPhotoEstimateItemSchema = z
     canonical_name: z.string().optional(),
 
     /**
+     * Extra food-database queries for this item, most specific first (e.g.
+     * "Reis gekocht", "Basmatireis gegart"). The matcher tries them alongside
+     * `canonical_name` so stored per-100 g nutrition can replace the model's
+     * guess. Not display text.
+     */
+    search_terms: z.array(z.string()).max(5).optional().catch(undefined),
+
+    /**
+     * True for an ingredient the model assumed but cannot see (cooking fat,
+     * cream in a sauce, dressing). The client marks it so the user can check
+     * or remove it.
+     */
+    is_estimated_hidden: z.boolean().optional().catch(undefined),
+
+    /**
      * The item's real size, asked for only when the photo came with a table
      * scale. A value that is not a positive number is dropped, never an error:
      * the estimate is still good without it.
@@ -227,6 +243,35 @@ export const foodPhotoEstimateResponseSchema = z
         own_food_count: z.number().int().nonnegative(),
       })
       .optional(),
+    route: z
+      .enum(['barcode', 'template', 'fast_with_scale', 'strong_estimate'])
+      .optional(),
+    matched_meal: z
+      .object({
+        meal_id: z.string().uuid(),
+        meal_name: z.string(),
+        suggested_quantity: z.number().positive(),
+        suggested_unit: z.string(),
+      })
+      .optional(),
+    matched_barcode_food: foodPhotoEstimateMatchSchema.optional(),
+    /**
+     * What in the photo the model used as a size reference before estimating
+     * grams (e.g. "dinner plate ~26 cm, fork ~20 cm"). Empty when nothing
+     * usable was visible.
+     */
+    scale_reference: z.string().optional().catch(undefined),
+    /**
+     * The measured total weight the estimate was built on, and where it came
+     * from: typed by the user or read from the live kitchen scale.
+     */
+    measured_weight: z
+      .object({
+        grams: z.number().positive(),
+        source: z.enum(['entered', 'live_scale']),
+      })
+      .optional()
+      .catch(undefined),
   })
   .passthrough();
 

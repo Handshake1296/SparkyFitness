@@ -397,6 +397,57 @@ async function getActiveVisionAiServiceSetting(accountUserId: string) {
     client.release();
   }
 }
+
+async function getAiServiceSettingFromPreferencePointer(
+  accountUserId: string,
+  pointerColumn: 'fast_vision_ai_service_id' | 'gate_ai_service_id'
+) {
+  const userId = signedInUserIdOr(accountUserId);
+  const client = await getClient(userId);
+  try {
+    const result = await client.query(
+      `SELECT ai.id, ai.service_name, ai.service_type, ai.custom_url,
+              ai.is_active, ai.model_name, ai.is_public, ai.system_prompt,
+              ai.user_id, ai.chat_tool_profile, ai.reasoning_effort,
+              ai.supports_audio_input, ai.request_timeout_seconds,
+              owner.name AS creator_name
+         FROM user_preferences preferences
+         JOIN ai_service_settings ai
+           ON ai.id = preferences.${pointerColumn}
+         LEFT JOIN public."user" owner ON owner.id = ai.user_id
+        WHERE preferences.user_id = $1
+          AND ai.is_active = TRUE`,
+      [userId]
+    );
+    const setting = result.rows[0];
+    if (!setting) return null;
+    return { ...setting, source: setting.is_public ? 'global' : 'user' };
+  } finally {
+    client.release();
+  }
+}
+
+async function getFastVisionAiServiceSetting(accountUserId: string) {
+  return (
+    (await getAiServiceSettingFromPreferencePointer(
+      accountUserId,
+      'fast_vision_ai_service_id'
+    )) ?? getActiveVisionAiServiceSetting(accountUserId)
+  );
+}
+
+// The saved-meal check runs automatically: without an explicit choice it uses
+// the same service as the fast route (which itself falls back to the vision
+// service). It only calls the model when the user has saved meals to compare.
+async function getGateAiServiceSetting(accountUserId: string) {
+  return (
+    (await getAiServiceSettingFromPreferencePointer(
+      accountUserId,
+      'gate_ai_service_id'
+    )) ?? getFastVisionAiServiceSetting(accountUserId)
+  );
+}
+
 async function clearOldChatHistory(userId: string) {
   const client = await getClient(userId);
   try {
@@ -1047,6 +1098,8 @@ export { deleteAiServiceSetting };
 export { getAiServiceSettingsByUserId };
 export { getActiveAiServiceSetting };
 export { getActiveVisionAiServiceSetting };
+export { getFastVisionAiServiceSetting };
+export { getGateAiServiceSetting };
 export { clearOldChatHistory };
 export { getChatHistoryByUserId };
 export { getChatHistoryEntryById };
@@ -1070,6 +1123,8 @@ export default {
   getAiServiceSettingsByUserId,
   getActiveAiServiceSetting,
   getActiveVisionAiServiceSetting,
+  getFastVisionAiServiceSetting,
+  getGateAiServiceSetting,
   clearOldChatHistory,
   getChatHistoryByUserId,
   getChatHistoryEntryById,

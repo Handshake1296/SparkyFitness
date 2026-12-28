@@ -28,6 +28,13 @@ import {
 const RESPONSE_SCHEMA: JsonSchemaNode = {
   type: 'object',
   properties: {
+    // First on purpose: the model anchors a size reference before it writes
+    // any weight.
+    scale_reference: {
+      type: 'string',
+      description:
+        "Before estimating any weight: the objects in the photo used as a size reference and their assumed size, e.g. 'dinner plate ~26 cm, fork ~20 cm'. Empty string when there is no photo or nothing usable is visible.",
+    },
     meal_summary: {
       type: 'string',
       description:
@@ -60,6 +67,17 @@ const RESPONSE_SCHEMA: JsonSchemaNode = {
             type: 'string',
             description:
               "The same food as a plain, generic, searchable name: drop preparation adjectives, brands, and quantities. 'grilled chicken thigh' -> 'chicken thigh'; '1 cup white jasmine rice' -> 'jasmine rice'; 'steamed broccoli florets' -> 'broccoli'. This is used to look the item up in a food database, so keep it to the noun the food would be filed under.",
+          },
+          search_terms: {
+            type: 'array',
+            description:
+              "1-3 food-database search queries for this item, most specific first, naming the food in the state it was eaten (cooked, fried, raw), e.g. ['rice cooked', 'basmati rice boiled']. Plain nouns as a nutrient table would list them; no brands or quantities.",
+            items: { type: 'string' },
+          },
+          is_estimated_hidden: {
+            type: 'boolean',
+            description:
+              'True when this item is assumed rather than seen: cooking oil or butter, cream in a sauce, dressing, sugar in a drink. False for anything visible.',
           },
           // Before estimated_grams on purpose: models answer in schema order, so the
           // size is described before a weight is committed to.
@@ -167,6 +185,8 @@ const RESPONSE_SCHEMA: JsonSchemaNode = {
         required: [
           'name',
           'canonical_name',
+          'search_terms',
+          'is_estimated_hidden',
           'portion_description',
           'estimated_grams',
           'preparation',
@@ -193,6 +213,8 @@ const RESPONSE_SCHEMA: JsonSchemaNode = {
         propertyOrdering: [
           'name',
           'canonical_name',
+          'search_terms',
+          'is_estimated_hidden',
           'portion_description',
           'estimated_grams',
           'preparation',
@@ -262,6 +284,7 @@ const RESPONSE_SCHEMA: JsonSchemaNode = {
     },
   },
   required: [
+    'scale_reference',
     'meal_summary',
     'overall_confidence',
     'confidence_reason',
@@ -271,6 +294,7 @@ const RESPONSE_SCHEMA: JsonSchemaNode = {
     'clarifying_questions',
   ],
   propertyOrdering: [
+    'scale_reference',
     'meal_summary',
     'overall_confidence',
     'confidence_reason',
@@ -362,6 +386,20 @@ const DISPATCH_ERROR_TO_CODE = {
 const languageDisplayNames = new Intl.DisplayNames(['en'], {
   type: 'language',
 });
+
+// Breaking the plate into database-searchable components keeps the per-100 g
+// nutrition from the food database, which is far more accurate than a model
+// guessing a whole plate's calories.
+const COMPONENT_RULES = `  - Give every item 1-3 "search_terms": the queries a nutrient table would
+    file this food under, in the state it was eaten ("rice cooked", not
+    "rice"), most specific first, written in the same language as "name".
+  - List fats and sauces you cannot see but that the dish almost certainly
+    contains (frying oil, butter, cream, dressing) as their own items with
+    "is_estimated_hidden": true and a cautious weight. Everything visible is
+    "is_estimated_hidden": false.
+  - Treat hints in the description about plate size, hidden ingredients
+    ("cream sauce", "fried in butter") or how much was eaten ("only half")
+    as facts and apply them to the weights.`;
 
 function resolveLanguageLabel(rawLanguage?: string | null): string {
   const trimmed = rawLanguage?.trim();
@@ -465,6 +503,8 @@ Rules:
   - Keep confidence_reason concise (1 short sentence maximum, or empty string).
   - Be explicit about assumptions (oil used, milk type, skin on/off).
   - Lower your confidence when portions are ambiguous or ingredients are missing.
+  - Set "scale_reference" to an empty string; there is no photo.
+${COMPONENT_RULES}
   - Only ask clarifying questions that would materially change the estimate.`;
   }
   const intro = multiImage
@@ -514,6 +554,12 @@ Rules:
   - Keep confidence_reason concise (1 short sentence maximum, or empty string).
   - Be explicit about assumptions (oil used, milk type, skin on/off).
   - Lower your confidence when portions are ambiguous or ingredients hidden.
+  - Before any weight, fill "scale_reference": name the objects in the
+    ${visualSource} you use as a size reference (plate, bowl, cutlery, a hand,
+    packaging) and their assumed size, then estimate every item's grams
+    against that reference. Use an empty string only if nothing usable is
+    visible, and lower your confidence then.
+${COMPONENT_RULES}
   - Only ask clarifying questions that would materially change the estimate.`;
   if (!scaleContext || imageCount === 0) return basePrompt;
   return `${basePrompt}\n  - ${formatScaleReference(scaleContext, imageCount)}`;

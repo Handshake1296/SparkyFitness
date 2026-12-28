@@ -801,6 +801,7 @@ CREATE POLICY modify_policy ON public.profiles FOR ALL TO PUBLIC USING (authenti
 -- oral_care_daily_target and oral_care_target_seconds inherit the existing preference read/write rules.
 -- bac_distribution_formula, bac_elimination_rate and bac_display_unit inherit the existing preference read/write rules.
 -- feature_choices (optional features per platform, #3487) inherits the existing preference read/write rules.
+-- fast_vision_ai_service_id and gate_ai_service_id store pointers only; reading them does not grant access to ai_service_settings.
 CREATE POLICY select_policy ON public.user_preferences FOR SELECT TO PUBLIC USING (has_profile_read_access(user_id));
 CREATE POLICY modify_policy ON public.user_preferences FOR ALL TO PUBLIC
 USING (authenticated_user_id() = user_id)

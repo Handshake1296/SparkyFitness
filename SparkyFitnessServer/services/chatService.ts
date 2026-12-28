@@ -753,7 +753,8 @@ async function prepareChatContext(
   // private network (a LAN Ollama), as in the chat call itself.
   actorIsAdmin = false,
   // Streaming chat: a described meal goes to the Meal Card (see getSystemPrompt).
-  mealCard = false
+  mealCard = false,
+  latestImageBarcode?: string
 ) {
   const switched = userId !== authenticatedUserId;
   const loadContextInputs = async () => {
@@ -839,6 +840,7 @@ async function prepareChatContext(
     actorUserId: authenticatedUserId,
     foodPhotoEstimateSink,
     latestImageDataUrl,
+    latestImageBarcode,
     serviceConfigId,
     foodResearchTool,
     latestUserText,
@@ -3568,7 +3570,8 @@ async function processChatMessageStream(
   turnId?: string,
   producerSignal?: AbortSignal,
   rowId?: string,
-  coachId?: string | null
+  coachId?: string | null,
+  foodPhotoBarcode?: string
 ) {
   let continuation: UIMessage | undefined;
   let continuationContent = '';
@@ -3738,7 +3741,8 @@ async function processChatMessageStream(
       heldBackChatTools(messages),
       approvals,
       actorIsAdmin,
-      true
+      true,
+      foodPhotoBarcode
     );
 
     const lastMessage = messages.at(-1);

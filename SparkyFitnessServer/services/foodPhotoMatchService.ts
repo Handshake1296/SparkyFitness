@@ -195,7 +195,41 @@ export interface MatchableItem {
   item_id?: string;
   name: string;
   canonical_name?: string;
+  /** Extra database queries from the model, most specific first. */
+  search_terms?: string[];
   estimated_grams: number;
+}
+
+/** At most this many model search terms per item, so it cannot fan out. */
+const MAX_MODEL_TERMS = 3;
+/** Provider lookups per unmatched item; the first verified hit wins. */
+const MAX_PROVIDER_TERMS = 2;
+
+/**
+ * The model's own search terms come first: they name the food in the state it
+ * was eaten ("rice cooked"), which is how nutrient tables such as the BLS file
+ * it. The generic canonical name (or the display name without one) follows.
+ */
+function searchTermsFor(item: MatchableItem): string[] {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  const add = (raw: unknown) => {
+    const term = typeof raw === 'string' ? raw.trim() : '';
+    const key = term.toLowerCase();
+    if (!term || seen.has(key)) return;
+    seen.add(key);
+    terms.push(term);
+  };
+  (item.search_terms ?? []).slice(0, MAX_MODEL_TERMS).forEach(add);
+  add(item.canonical_name || item.name);
+  return terms;
+}
+
+/** The most specific term, then the generic one, as provider fallbacks. */
+function providerTermsFor(terms: string[]): string[] {
+  return terms.length <= MAX_PROVIDER_TERMS
+    ? terms
+    : [terms[0]!, terms[terms.length - 1]!];
 }
 
 export interface ItemMatchResult {
@@ -219,20 +253,24 @@ async function matchItems(
   const withIds = items.map((item) => ({
     ...item,
     resolvedId: item.item_id ?? randomUUID(),
-    // The model's canonical_name is the searchable form; fall back to the
-    // display name when a provider omitted it.
-    term: (item.canonical_name || item.name || '').trim(),
+    terms: searchTermsFor(item),
   }));
 
   // Resolved once for the whole plate: recency is measured against the user's
   // calendar day, not the server's UTC date.
   const today = todayInZone(await loadUserTimezone(userId));
 
+  const queryKey = (itemId: string, index: number) => `${itemId}#${index}`;
   let candidates: Map<string, FoodMatchCandidateRow[]>;
   try {
     candidates = await findFoodMatchCandidates(
       userId,
-      withIds.map((item) => ({ key: item.resolvedId, term: item.term }))
+      withIds.flatMap((item) =>
+        item.terms.map((term, index) => ({
+          key: queryKey(item.resolvedId, index),
+          term,
+        }))
+      )
     );
   } catch (error) {
     // Matching is an enhancement. A failure here must never cost the user
@@ -247,18 +285,33 @@ async function matchItems(
   }
 
   for (const item of withIds) {
-    const rows = candidates.get(item.resolvedId) ?? [];
-    const scored = rows
-      .map((row) => {
+    // The same food can come back for several terms; keep its best score.
+    const bestByVariant = new Map<
+      string,
+      {
+        row: FoodMatchCandidateRow;
+        score: number;
+        source: FoodPhotoEstimateMatch['match_source'];
+      }
+    >();
+    item.terms.forEach((term, index) => {
+      for (const row of candidates.get(queryKey(item.resolvedId, index)) ??
+        []) {
         const { score, source } = scoreFoodMatch({
           candidateName: row.food_name,
           candidateBrand: row.brand,
-          queryName: item.term,
+          queryName: term,
           isOwnFood: row.user_id === userId,
           daysSinceLastUsed: daysSince(row.last_used, today),
         });
-        return { row, score, source };
-      })
+        const rowKey = `${row.food_id}:${row.variant_id}`;
+        const existing = bestByVariant.get(rowKey);
+        if (!existing || score > existing.score) {
+          bestByVariant.set(rowKey, { row, score, source });
+        }
+      }
+    });
+    const scored = [...bestByVariant.values()]
       .filter((entry) => entry.score >= MATCH_MIN_SCORE)
       .sort((a, b) => b.score - a.score);
 
@@ -301,55 +354,56 @@ async function matchItems(
   // cascade — the same order and ranking the chatbot uses. This is the policy
   // in prompts/chatbot-full-food.md: verified data beats an AI guess.
   const unmatched = withIds.filter(
-    (item) => !results.get(item.resolvedId)?.match && item.term.length > 0
+    (item) => !results.get(item.resolvedId)?.match && item.terms.length > 0
   );
   if (unmatched.length > 0) {
     try {
       const providers = await resolveFoodProviderOrder(userId);
       await boundedMap(unmatched, PROVIDER_LOOKUP_CONCURRENCY, async (item) => {
-        try {
-          const hit = await lookupFoodFromProviders(
-            userId,
-            item.term,
-            providers
-          );
-          if (!hit.food) return;
-          const match = toProviderMatch(
-            hit.food,
-            hit.source,
-            item.estimated_grams
-          );
-          if (!match) return;
-          const existing = results.get(item.resolvedId);
-          if (existing) {
-            existing.match = match;
-            // Verified provider nutrition is applied on open — but only when it
-            // is actually about this food and actually carries numbers.
-            //
-            // `match_score` stays 1 because provider data outranks an AI guess
-            // for ORDERING (prompts/chatbot-full-food.md). Preselecting is a
-            // different question: it overwrites what the user is reviewing, so
-            // it needs the same name-similarity bar a local match must clear.
-            // Without it a search for "idiyappam (string hoppers)" auto-applies
-            // a product called "Rock Hopper" and zeroes a correct estimate.
-            const { score: nameScore } = scoreFoodMatch({
-              candidateName: match.food_name,
-              candidateBrand: match.brand,
-              queryName: item.term,
-              isOwnFood: false,
-            });
-            existing.preselect_match =
-              nameScore >= MATCH_PRESELECT_SCORE &&
-              hasUsableMacros(match.scaled);
+        // Tried in order; capped because each try is a network round trip
+        // after an already slow vision call.
+        for (const term of providerTermsFor(item.terms)) {
+          try {
+            const hit = await lookupFoodFromProviders(userId, term, providers);
+            if (!hit.food) continue;
+            const match = toProviderMatch(
+              hit.food,
+              hit.source,
+              item.estimated_grams
+            );
+            if (!match) continue;
+            const existing = results.get(item.resolvedId);
+            if (existing) {
+              existing.match = match;
+              // Verified provider nutrition is applied on open — but only when it
+              // is actually about this food and actually carries numbers.
+              //
+              // `match_score` stays 1 because provider data outranks an AI guess
+              // for ORDERING (prompts/chatbot-full-food.md). Preselecting is a
+              // different question: it overwrites what the user is reviewing, so
+              // it needs the same name-similarity bar a local match must clear.
+              // Without it a search for "idiyappam (string hoppers)" auto-applies
+              // a product called "Rock Hopper" and zeroes a correct estimate.
+              const { score: nameScore } = scoreFoodMatch({
+                candidateName: match.food_name,
+                candidateBrand: match.brand,
+                queryName: term,
+                isOwnFood: false,
+              });
+              existing.preselect_match =
+                nameScore >= MATCH_PRESELECT_SCORE &&
+                hasUsableMacros(match.scaled);
+            }
+            return;
+          } catch (error) {
+            // One bad provider must not cost the user the whole estimate.
+            log(
+              'warn',
+              `[foodPhotoMatchService] provider lookup failed for "${term}": ${
+                error instanceof Error ? error.message : String(error)
+              }`
+            );
           }
-        } catch (error) {
-          // One bad provider must not cost the user the whole estimate.
-          log(
-            'warn',
-            `[foodPhotoMatchService] provider lookup failed for "${item.term}": ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
         }
       });
     } catch (error) {
@@ -387,6 +441,7 @@ async function attachFoodMatches(
       item_id: item.item_id,
       name: item.name,
       canonical_name: item.canonical_name,
+      search_terms: item.search_terms,
       estimated_grams: item.estimated_grams,
     }))
   );

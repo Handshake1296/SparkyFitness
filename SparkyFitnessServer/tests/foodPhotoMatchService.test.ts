@@ -173,6 +173,52 @@ describe('attachFoodMatches', () => {
     );
   });
 
+  it('searches the model search terms first, then the canonical name', async () => {
+    await attachFoodMatches(USER, {
+      ...estimate,
+      items: [
+        {
+          ...estimateItem,
+          search_terms: ['Hähnchenschenkel gegrillt', 'chicken thigh', ' '],
+        },
+      ],
+    });
+    const queries = findFoodMatchCandidatesMock.mock.calls[0][1];
+    // Duplicates (case-insensitive) and blanks are dropped.
+    expect(queries.map((q: { term: string }) => q.term)).toEqual([
+      'Hähnchenschenkel gegrillt',
+      'chicken thigh',
+    ]);
+  });
+
+  it('keeps the best score when one food comes back for several terms', async () => {
+    findFoodMatchCandidatesMock.mockImplementation(
+      async (_u, queries) =>
+        new Map(
+          queries.map((q: { key: string }) => [
+            q.key,
+            [candidate({ query_key: q.key, food_name: 'Reis gekocht' })],
+          ])
+        )
+    );
+    const result = await attachFoodMatches(USER, {
+      ...estimate,
+      items: [
+        {
+          ...estimateItem,
+          name: 'Basmati rice',
+          canonical_name: 'rice',
+          search_terms: ['Reis gekocht'],
+        },
+      ],
+    });
+    const match = result.items[0].match!;
+    expect(match.food_name).toBe('Reis gekocht');
+    // Scored against the search term, which names it exactly.
+    expect(result.items[0].preselect_match).toBe(true);
+    expect(result.items[0].alternates ?? []).toHaveLength(0);
+  });
+
   it('looks every ingredient up in ONE call', async () => {
     await attachFoodMatches(USER, {
       ...estimate,
@@ -289,6 +335,7 @@ describe('attachFoodMatches', () => {
               candidate({
                 query_key: queries[0].key,
                 food_name: 'Chicken Thigh, Roasted',
+                variant_id: 'v-roasted',
               }),
               candidate({
                 query_key: queries[0].key,
@@ -297,10 +344,12 @@ describe('attachFoodMatches', () => {
               candidate({
                 query_key: queries[0].key,
                 food_name: 'Chicken Thigh, Fried',
+                variant_id: 'v-fried',
               }),
               candidate({
                 query_key: queries[0].key,
                 food_name: 'Chicken Thigh, Boiled',
+                variant_id: 'v-boiled',
               }),
             ],
           ],
@@ -447,6 +496,29 @@ describe('provider cascade fallback', () => {
       source: 'ai_estimate',
       food: null,
     });
+  });
+
+  it('tries the specific search term, then the generic name, at providers', async () => {
+    lookupFoodFromProvidersMock.mockImplementation(async (_u, term) =>
+      term === 'chicken thigh'
+        ? { source: 'openfoodfacts', food: providerFood() }
+        : { source: 'ai_estimate', food: null }
+    );
+
+    const result = await attachFoodMatches(USER, {
+      ...estimate,
+      items: [
+        {
+          ...estimateItem,
+          search_terms: ['Hähnchenschenkel gegrillt', 'Hähnchen Keule'],
+        },
+      ],
+    });
+
+    expect(
+      lookupFoodFromProvidersMock.mock.calls.map((call) => call[1])
+    ).toEqual(['Hähnchenschenkel gegrillt', 'chicken thigh']);
+    expect(result.items[0].match!.match_source).toBe('provider');
   });
 
   it('falls back to the provider when the user has no matching food', async () => {

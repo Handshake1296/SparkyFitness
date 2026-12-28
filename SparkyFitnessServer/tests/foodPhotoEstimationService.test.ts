@@ -612,6 +612,20 @@ describe('estimateFoodPhotoNutrition', () => {
       expect(prompt).not.toContain('cm from the camera.');
     });
 
+    it('anchors portions to a size reference and asks for searchable components', async () => {
+      const m = mockFetch(googleBody(sampleEstimate));
+      await estimateFoodPhotoNutrition({
+        base64Image: TEST_BASE64,
+        mimeType: TEST_MIME,
+        userId: TEST_USER_ID,
+      });
+      const prompt = googlePromptText(capturedBody(m));
+      expect(prompt).toContain('Before any weight, fill "scale_reference"');
+      expect(prompt).toContain('"search_terms"');
+      expect(prompt).toContain('"is_estimated_hidden": true');
+      expect(prompt).toContain('how much was eaten ("only half")');
+    });
+
     it('keeps the prompt unchanged when no scaleContext is provided', async () => {
       const m = mockFetch(googleBody(sampleEstimate));
       await estimateFoodPhotoNutrition({

@@ -18,6 +18,7 @@ import { authenticate } from '../middleware/authMiddleware.js';
 import { getClientIp } from '../utils/clientIp.js';
 import { v5 as uuidv5 } from 'uuid';
 import { z } from 'zod';
+import { parseBarcodeParam } from '../utils/barcodeParam.js';
 import {
   ChatTurnStreams,
   chatTurnFailure,
@@ -582,6 +583,7 @@ const turnRequest = turnParams
   .extend({
     service_config_id: z.string().min(1),
     approvals: z.boolean().optional(),
+    foodPhotoBarcode: z.string().max(64).optional(),
     messages: z.array(
       z.object({
         role: z.string(),
@@ -683,6 +685,10 @@ router.post('/turns/:turnId/stop', authenticate, async (req, res) => {
 
 router.post('/stream', authenticate, async (req, res, next) => {
   const { messages, service_config_id, turnId } = req.body;
+  const foodPhotoBarcode =
+    typeof req.body?.foodPhotoBarcode === 'string'
+      ? parseBarcodeParam(req.body.foodPhotoBarcode)?.barcode
+      : undefined;
   const toolCategories = normalizeChatToolCategories(req.body?.toolCategories);
   const capability = chatApprovalCapabilitySchema.safeParse(req.body);
   if (!capability.success)
@@ -724,7 +730,8 @@ router.post('/stream', authenticate, async (req, res, next) => {
         turnId,
         signal,
         key,
-        coachId.data
+        coachId.data,
+        foodPhotoBarcode
       );
     if (turnId) {
       const key = turnRowId(req.authenticatedUserId, req.userId, turnId);

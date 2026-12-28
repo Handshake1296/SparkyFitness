@@ -1,7 +1,17 @@
 import { tool } from 'ai';
-import type { FoodPhotoEstimateResponse } from '@workspace/shared';
+import {
+  getConversionFactor,
+  asPortionMacros,
+  toPer100g,
+  roundedMacros,
+  type FoodPhotoEstimateResponse,
+  type FoodPhotoLogItem,
+} from '@workspace/shared';
 import { log } from '../../config/logging.js';
 import foodPhotoEstimationService from '../../services/foodPhotoEstimationService.js';
+import { estimateFoodPhotoWithRouting } from '../../services/foodPhotoRouterService.js';
+import mealRepository from '../../models/mealRepository.js';
+import { logSavedMeal } from '../../services/savedMealLogger.js';
 import labelScanService from '../../services/labelScanService.js';
 import { z } from 'zod';
 import {
@@ -15,12 +25,6 @@ import foodPhotoLogService, {
   PhotoLogError,
 } from '../../services/foodPhotoLogService.js';
 import {
-  asPortionMacros,
-  toPer100g,
-  roundedMacros,
-  type FoodPhotoLogItem,
-} from '@workspace/shared';
-import {
   FOOD_PHOTO_ESTIMATE_PART_TYPE,
   type FoodPhotoEstimateSink,
   type FoodPhotoEstimateCapture,
@@ -31,6 +35,7 @@ import {
   ScanLabelSchema,
 } from './schemas/vision.js';
 import { actorUserIdFor } from '../../db/poolManager.js';
+import { parseBarcodeParam } from '../../utils/barcodeParam.js';
 
 const DATA_URL_PATTERN = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i;
 
@@ -302,6 +307,8 @@ export function buildVisionTools(
   estimateSink?: FoodPhotoEstimateSink,
   imageSource?: {
     latestImageDataUrl?: string | null;
+    latestImageBarcode?: string | null;
+    actorUserId?: string;
     serviceConfigId?: string | null;
     actorIsAdmin?: boolean;
   }
@@ -328,19 +335,29 @@ export function buildVisionTools(
           if (!image.ok) {
             return `❌ Error analyzing image: ${imageInputError(image.reason)}`;
           }
-          const result =
-            await foodPhotoEstimationService.estimateFoodPhotoNutrition({
-              images: [{ base64: image.base64, mimeType: image.mimeType }],
-              userId,
-              // The vision model is a separate call that never sees the chat
-              // transcript, so anything the user said about the dish reaches it
-              // only through here. Without it a re-analysis after a correction
-              // is a byte-identical request and returns the same wrong answer.
-              description: parsed.data.description,
-              weightSlot: parsed.data.total_weight,
-              serviceConfigId: imageSource?.serviceConfigId ?? undefined,
-              actorIsAdmin: imageSource?.actorIsAdmin,
-            });
+          const barcode = parseBarcodeParam(
+            imageSource?.latestImageBarcode ?? parsed.data.barcode ?? ''
+          )?.barcode;
+          const scaleMatch = /^\s*(\d+(?:\.\d+)?)\s*(g|oz)\s*$/i.exec(
+            parsed.data.total_weight ?? ''
+          );
+          const scaleGrams = scaleMatch
+            ? Number(scaleMatch[1]) *
+              (getConversionFactor('g', scaleMatch[2]) ?? 1)
+            : undefined;
+          const result = await estimateFoodPhotoWithRouting({
+            images: [{ base64: image.base64, mimeType: image.mimeType }],
+            userId,
+            actorUserId: imageSource?.actorUserId ?? actorUserIdFor(userId),
+            actorIsAdmin: Boolean(imageSource?.actorIsAdmin),
+            barcode,
+            description: parsed.data.description,
+            scaleGrams:
+              scaleGrams !== undefined && Number.isFinite(scaleGrams)
+                ? scaleGrams
+                : undefined,
+            weightSlot: parsed.data.total_weight,
+          });
           if (!result.success) {
             if (result.code === 'NO_AI_CONFIGURED') {
               return '⚠️ Vision is not configured.\n\nNo AI service is configured. To enable food image analysis, configure an AI service in the chat settings.';
@@ -436,6 +453,27 @@ Only call this when the user explicitly asks to log the plate in a message AFTER
           );
           if (!captured) {
             return '❌ No recent food photo analysis to log. Call sparky_analyze_food_image with the photo or sparky_estimate_meal_description with a description first, then log its result.';
+          }
+
+          const matchedMeal = captured.estimate.matched_meal;
+          if (matchedMeal) {
+            const meal = await mealRepository.getMealById(
+              matchedMeal.meal_id,
+              userId
+            );
+            if (!meal) {
+              return '❌ The matched saved meal is no longer available. Run the analysis again.';
+            }
+            await logSavedMeal(userId, actorUserIdFor(userId), {
+              userId,
+              mealId: matchedMeal.meal_id,
+              mealTypeId: null,
+              entryDate: args.entry_date,
+              entryTime: null,
+              quantity: matchedMeal.suggested_quantity,
+              unit: matchedMeal.suggested_unit,
+            });
+            return `✅ Logged "${meal.name}" to your diary.`;
           }
 
           const items = buildPhotoLogItems(captured.estimate, args.save_mode);

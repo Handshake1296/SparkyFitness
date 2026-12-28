@@ -4,11 +4,30 @@ import request from 'supertest';
 import express from 'express';
 import foodCrudRoutes from '../routes/foodCrudRoutes.js';
 import foodPhotoEstimationService from '../services/foodPhotoEstimationService.js';
+import { estimateFoodPhotoWithRouting } from '../services/foodPhotoRouterService.js';
+import {
+  getCurrentScaleReading,
+  isHaScaleAvailable,
+} from '../services/haScaleService.js';
+import type { EstimateFoodPhotoNutritionInput } from '../services/foodPhotoEstimationService.js';
+import type { RoutedFoodPhotoInput } from '../services/foodPhotoRouterService.js';
+
+const { routePhoto } = vi.hoisted(() => ({ routePhoto: vi.fn() }));
 
 vi.mock('../services/foodPhotoEstimationService.js', () => ({
   default: {
     estimateFoodPhotoNutrition: vi.fn(),
   },
+}));
+vi.mock('../services/foodPhotoRouterService.js', () => ({
+  estimateFoodPhotoWithRouting: routePhoto,
+}));
+vi.mock('../services/haScaleService.js', () => ({
+  getCurrentScaleReading: vi.fn(),
+  isHaScaleAvailable: vi.fn(),
+}));
+vi.mock('../utils/userRateLimiter.js', () => ({
+  createUserRateLimiter: () => ({ hit: () => 0 }),
 }));
 
 vi.mock('../services/labelScanService.js', () => ({
@@ -54,7 +73,7 @@ app.use((err: any, req: any, res: any, _next: any) => {
 
 const sampleEstimate = {
   meal_summary: 'Pasta with marinara',
-  overall_confidence: 'medium',
+  overall_confidence: 'medium' as const,
   confidence_reason: 'Sauce ingredients unclear',
   items: [],
   totals: {
@@ -75,6 +94,30 @@ describe('POST /food-crud/estimate-food-photo', () => {
     vi.clearAllMocks();
     vi.unstubAllEnvs();
     authenticateBehavior = 'success';
+    vi.mocked(isHaScaleAvailable).mockReturnValue(false);
+    vi.mocked(
+      foodPhotoEstimationService.estimateFoodPhotoNutrition
+    ).mockResolvedValue({ success: true, estimate: sampleEstimate });
+    vi.mocked(estimateFoodPhotoWithRouting).mockImplementation(
+      async (input: RoutedFoodPhotoInput) => {
+        const estimateInput: EstimateFoodPhotoNutritionInput = {
+          images: input.images,
+          userId: input.userId,
+        };
+        if (input.description !== undefined) {
+          estimateInput.description = input.description;
+        }
+        if (input.weightSlot !== undefined) {
+          estimateInput.weightSlot = input.weightSlot;
+        }
+        if (input.scaleContext !== undefined) {
+          estimateInput.scaleContext = input.scaleContext;
+        }
+        return foodPhotoEstimationService.estimateFoodPhotoNutrition(
+          estimateInput
+        );
+      }
+    );
   });
 
   it('returns 400 INVALID_REQUEST when image is missing', async () => {
@@ -303,16 +346,67 @@ describe('POST /food-crud/estimate-food-photo', () => {
   });
 
   it('returns 200 with the estimate on success', async () => {
-    // @ts-expect-error mocked
-    foodPhotoEstimationService.estimateFoodPhotoNutrition.mockResolvedValue({
-      success: true,
-      estimate: sampleEstimate,
-    });
     const res = await request(app)
       .post('/food-crud/estimate-food-photo')
       .send({ image: 'aGVsbG8=', mime_type: 'image/jpeg' });
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual(sampleEstimate);
+  });
+
+  it('uses only a fresh, stable live scale reading when explicitly requested', async () => {
+    vi.mocked(isHaScaleAvailable).mockReturnValue(true);
+    vi.mocked(getCurrentScaleReading).mockResolvedValue({
+      grams: 123.4,
+      volumeMl: null,
+      unit: 'g',
+      stable: true,
+      connected: true,
+      updatedAt: new Date().toISOString(),
+    });
+    const res = await request(app).post('/food-crud/estimate-food-photo').send({
+      image: 'aGVsbG8=',
+      mime_type: 'image/jpeg',
+      use_live_scale: true,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(getCurrentScaleReading).toHaveBeenCalledOnce();
+    expect(estimateFoodPhotoWithRouting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scaleGrams: 123.4,
+        weightSlot: '123.4 g',
+      })
+    );
+    expect(res.body.measured_weight).toEqual({
+      grams: 123.4,
+      source: 'live_scale',
+    });
+  });
+
+  it('does not use an unstable live scale reading', async () => {
+    vi.mocked(isHaScaleAvailable).mockReturnValue(true);
+    vi.mocked(getCurrentScaleReading).mockResolvedValue({
+      grams: 123.4,
+      volumeMl: null,
+      unit: 'g',
+      stable: false,
+      connected: true,
+      updatedAt: new Date().toISOString(),
+    });
+    const res = await request(app).post('/food-crud/estimate-food-photo').send({
+      image: 'aGVsbG8=',
+      mime_type: 'image/jpeg',
+      use_live_scale: true,
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(estimateFoodPhotoWithRouting).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scaleGrams: undefined,
+        weightSlot: '',
+      })
+    );
+    expect(res.body.measured_weight).toBeUndefined();
   });
 
   it.each([
@@ -368,7 +462,7 @@ describe('POST /food-crud/estimate-food-photo', () => {
       success: true,
       estimate: sampleEstimate,
     });
-    await request(app).post('/food-crud/estimate-food-photo').send({
+    const res = await request(app).post('/food-crud/estimate-food-photo').send({
       image: 'aGVsbG8=',
       mime_type: 'image/jpeg',
       total_weight: 450,
@@ -377,6 +471,10 @@ describe('POST /food-crud/estimate-food-photo', () => {
     expect(
       foodPhotoEstimationService.estimateFoodPhotoNutrition
     ).toHaveBeenCalledWith(expect.objectContaining({ weightSlot: '450 g' }));
+    expect(res.body.measured_weight).toEqual({
+      grams: 450,
+      source: 'entered',
+    });
   });
 
   it('passes an empty weight slot when no weight is given', async () => {

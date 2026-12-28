@@ -9,6 +9,13 @@ export const AnalyzeFoodImageSchema = z
       .describe(
         'Optional. The image is automatically read from the attached user message, so this can be omitted.'
       ),
+    barcode: z
+      .string()
+      .max(64)
+      .optional()
+      .describe(
+        'Optional product barcode read from the food packaging. The attached photo is also checked for a barcode.'
+      ),
     description: z
       .string()
       .min(1)

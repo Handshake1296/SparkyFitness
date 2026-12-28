@@ -83,6 +83,13 @@ const AIServiceSettings = () => {
     enabledServices.find(
       (s) => s.id === preferencesData?.active_vision_ai_service_id
     )?.id ?? null;
+  const fastVisionServiceId =
+    enabledServices.find(
+      (s) => s.id === preferencesData?.fast_vision_ai_service_id
+    )?.id ?? null;
+  const gateServiceId =
+    enabledServices.find((s) => s.id === preferencesData?.gate_ai_service_id)
+      ?.id ?? null;
 
   // Mutations
   const { mutateAsync: addService, isPending: isAdding } = useAddAIService();
@@ -716,7 +723,7 @@ const AIServiceSettings = () => {
 
               {/* Vision can inherit Chat; voice is configured separately above. */}
               {enabledServices.length > 0 && (
-                <div className="flex flex-col gap-4 sm:flex-row sm:gap-6">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-2 sm:max-w-sm sm:flex-1">
                     <Label htmlFor="active-ai-provider-select">
                       {t(
@@ -792,6 +799,99 @@ const AIServiceSettings = () => {
                           {t(
                             'settings.aiService.userSettings.sameAsDefault',
                             'Same as Chat configuration'
+                          )}
+                        </SelectItem>
+                        {enabledServices.map((service) => (
+                          <SelectItem key={service.id} value={service.id}>
+                            {service.service_name}
+                            {service.model_name
+                              ? ` — ${service.model_name}`
+                              : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2 sm:max-w-sm sm:flex-1">
+                    <Label htmlFor="fast-vision-ai-provider-select">
+                      {t(
+                        'settings.aiService.userSettings.fastVisionProvider',
+                        'Fast vision configuration'
+                      )}
+                    </Label>
+                    <Select
+                      value={fastVisionServiceId ?? SAME_AS_DEFAULT}
+                      onValueChange={(v) =>
+                        updatePreferences({
+                          fast_vision_ai_service_id:
+                            v === SAME_AS_DEFAULT ? null : v,
+                          auto_clear_history:
+                            preferencesData?.auto_clear_history || 'never',
+                        })
+                      }
+                    >
+                      <SelectTrigger
+                        id="fast-vision-ai-provider-select"
+                        className="w-full"
+                      >
+                        <SelectValue
+                          placeholder={t(
+                            'settings.aiService.userSettings.fastVisionProvider',
+                            'Fast vision configuration'
+                          )}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={SAME_AS_DEFAULT}>
+                          {t(
+                            'settings.aiService.userSettings.sameAsVision',
+                            'Same as vision configuration'
+                          )}
+                        </SelectItem>
+                        {enabledServices.map((service) => (
+                          <SelectItem key={service.id} value={service.id}>
+                            {service.service_name}
+                            {service.model_name
+                              ? ` — ${service.model_name}`
+                              : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2 sm:max-w-sm sm:flex-1">
+                    <Label htmlFor="gate-ai-provider-select">
+                      {t(
+                        'settings.aiService.userSettings.gateProvider',
+                        'Saved-meal matching configuration'
+                      )}
+                    </Label>
+                    <Select
+                      value={gateServiceId ?? SAME_AS_DEFAULT}
+                      onValueChange={(v) =>
+                        updatePreferences({
+                          gate_ai_service_id: v === SAME_AS_DEFAULT ? null : v,
+                          auto_clear_history:
+                            preferencesData?.auto_clear_history || 'never',
+                        })
+                      }
+                    >
+                      <SelectTrigger
+                        id="gate-ai-provider-select"
+                        className="w-full"
+                      >
+                        <SelectValue
+                          placeholder={t(
+                            'settings.aiService.userSettings.gateProvider',
+                            'Saved-meal matching configuration'
+                          )}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={SAME_AS_DEFAULT}>
+                          {t(
+                            'settings.aiService.userSettings.gateAutomatic',
+                            'Automatic (same as fast vision)'
                           )}
                         </SelectItem>
                         {enabledServices.map((service) => (

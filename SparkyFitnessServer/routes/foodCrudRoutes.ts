@@ -1,6 +1,7 @@
 import express from 'express';
 import { promises as fsp } from 'fs';
 import path from 'path';
+import { log } from '../config/logging.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { parseLibraryDeleteMode } from '../utils/libraryDeleteMode.js';
 import { resolveUploadPathWithinRoot } from '../utils/uploadsPath.js';
@@ -19,7 +20,11 @@ import foodSourceSyncService from '../services/foodSourceSyncService.js';
 import labelScanService, {
   type LabelScanErrorCategory,
 } from '../services/labelScanService.js';
-import foodPhotoEstimationService from '../services/foodPhotoEstimationService.js';
+import { estimateFoodPhotoWithRouting } from '../services/foodPhotoRouterService.js';
+import {
+  getCurrentScaleReading,
+  isHaScaleAvailable,
+} from '../services/haScaleService.js';
 import type {
   FoodPhotoEstimateErrorCode,
   FoodPhotoScaleContext,
@@ -56,6 +61,7 @@ const foodUpdateRateLimiter = createUserRateLimiter(60, 60_000);
 const foodCreateRateLimiter = createUserRateLimiter(60, 60_000);
 const foodImportRateLimiter = createUserRateLimiter(5, 10 * 60_000);
 const foodPhotoLookupRateLimiter = createUserRateLimiter(30, 60_000);
+const foodPhotoEstimateRateLimiter = createUserRateLimiter(15, 60_000);
 
 const enforceFoodCreateRateLimit: express.RequestHandler = (req, res, next) => {
   const retryAfter = foodCreateRateLimiter.hit(
@@ -882,11 +888,22 @@ router.post(
   authenticate,
   checkPermissionMiddleware('diary'),
   async (req, res, next) => {
+    const retryAfter = foodPhotoEstimateRateLimiter.hit(
+      req.authenticatedUserId ?? req.userId
+    );
+    if (retryAfter > 0) {
+      res.set('Retry-After', String(retryAfter));
+      return res
+        .status(429)
+        .json({ error: 'Too many photo estimates. Please try again shortly.' });
+    }
     const {
       image,
       mime_type,
       images,
       description,
+      barcode,
+      use_live_scale,
       total_weight,
       weight_unit,
       scaleContext,
@@ -898,6 +915,21 @@ router.post(
     const hasPhotoPayload =
       images !== undefined || image !== undefined || mime_type !== undefined;
     const textOnlyMode = !hasPhotoPayload;
+    if (
+      barcode !== undefined &&
+      (typeof barcode !== 'string' || barcode.length > 64)
+    ) {
+      return res.status(400).json({
+        error: 'barcode must be a string of at most 64 characters.',
+        code: 'INVALID_REQUEST',
+      });
+    }
+    if (use_live_scale !== undefined && typeof use_live_scale !== 'boolean') {
+      return res.status(400).json({
+        error: 'use_live_scale must be a boolean.',
+        code: 'INVALID_REQUEST',
+      });
+    }
 
     if (textOnlyMode) {
       if (typeof description !== 'string' || description.trim().length === 0) {
@@ -1005,6 +1037,8 @@ router.post(
     }
 
     let weightSlot = '';
+    let scaleGrams: number | undefined;
+    let weightSource: 'entered' | 'live_scale' = 'entered';
     if (hasWeight && hasUnit) {
       if (
         typeof total_weight !== 'number' ||
@@ -1025,8 +1059,43 @@ router.post(
       if (weight_unit === 'oz') {
         const weightGrams = Math.round(total_weight * OZ_TO_GRAMS);
         weightSlot = `${total_weight} oz (approximately ${weightGrams} g)`;
+        scaleGrams = weightGrams;
       } else {
         weightSlot = `${total_weight} g`;
+        scaleGrams = total_weight;
+      }
+    }
+
+    if (
+      !scaleGrams &&
+      use_live_scale === true &&
+      !textOnlyMode &&
+      req.authenticatedUserId === req.userId
+    ) {
+      try {
+        if (isHaScaleAvailable()) {
+          const reading = await getCurrentScaleReading();
+          const ageMs = Date.now() - Date.parse(reading.updatedAt);
+          const grams = Math.abs(reading.grams ?? 0);
+          if (
+            reading.connected &&
+            reading.stable === true &&
+            Number.isFinite(ageMs) &&
+            ageMs >= 0 &&
+            ageMs < 30_000 &&
+            grams >= 0.01
+          ) {
+            scaleGrams = grams;
+            weightSlot = `${grams} g`;
+            weightSource = 'live_scale';
+          }
+        }
+      } catch (error) {
+        log(
+          'warn',
+          '[Food photo] Live scale reading unavailable; continuing without it.',
+          error
+        );
       }
     }
 
@@ -1071,18 +1140,36 @@ router.post(
 
     try {
       const isAdmin = await resolveIsAdmin(req.user, req.authenticatedUserId);
-      const result =
-        await foodPhotoEstimationService.estimateFoodPhotoNutrition({
-          images: photoImages,
-          userId: req.userId,
-          description:
-            typeof description === 'string' ? description.trim() : '',
-          weightSlot,
-          scaleContext: parsedScaleContext,
-          actorIsAdmin: isAdmin,
-        });
+      const parsedBarcode =
+        typeof barcode === 'string'
+          ? parseBarcodeParam(barcode)?.barcode
+          : undefined;
+      const result = await estimateFoodPhotoWithRouting({
+        images: photoImages,
+        userId: req.userId,
+        actorUserId: req.authenticatedUserId,
+        actorIsAdmin: isAdmin,
+        barcode: parsedBarcode,
+        description:
+          typeof description === 'string' ? description.trim() : undefined,
+        scaleGrams,
+        weightSlot,
+        scaleContext: parsedScaleContext,
+      });
       if (result.success) {
-        return res.status(200).json(result.estimate);
+        // Tells the client which measured weight the estimate rests on, so it
+        // can show "scale · 312 g used" next to the route.
+        const estimate =
+          scaleGrams !== undefined && scaleGrams > 0
+            ? {
+                ...result.estimate,
+                measured_weight: {
+                  grams: Math.round(scaleGrams * 10) / 10,
+                  source: weightSource,
+                },
+              }
+            : result.estimate;
+        return res.status(200).json(estimate);
       }
       const status = PHOTO_ESTIMATION_ERROR_HTTP_STATUS[result.code] ?? 500;
       return res

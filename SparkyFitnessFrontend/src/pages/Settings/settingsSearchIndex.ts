@@ -958,6 +958,22 @@ export function buildSettingsSearchIndex(
               ),
               t('settings.search.keywords.visionModel', 'photo, label scan'),
             ],
+            [
+              'fast-vision-ai-provider-select',
+              t(
+                'settings.aiService.userSettings.fastVisionProvider',
+                'Fast vision configuration'
+              ),
+              t('settings.search.keywords.fastVision', 'fast food photo model'),
+            ],
+            [
+              'gate-ai-provider-select',
+              t(
+                'settings.aiService.userSettings.gateProvider',
+                'Saved-meal matching configuration'
+              ),
+              t('settings.search.keywords.mealGate', 'saved meal matching'),
+            ],
           ] as Field[])
         : []),
     ],

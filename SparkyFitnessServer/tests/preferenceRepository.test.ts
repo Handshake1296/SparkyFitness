@@ -10,6 +10,10 @@ vi.mock('../db/poolManager', () => ({
 // moves whenever an unrelated column is added.
 const VISION_AI_SERVICE_ID_PARAM = 40;
 const VISION_AI_SERVICE_ID_GUARD_PARAM = 41;
+const FAST_VISION_AI_SERVICE_ID_PARAM = 88;
+const FAST_VISION_AI_SERVICE_ID_GUARD_PARAM = 89;
+const GATE_AI_SERVICE_ID_PARAM = 90;
+const GATE_AI_SERVICE_ID_GUARD_PARAM = 91;
 // $47 in both the update and the upsert.
 const ALL_PROVIDERS_DEFAULT_PARAM = 46;
 // $48 in both the update and the upsert.
@@ -111,6 +115,7 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
       user_id: 'user-1',
       active_vision_ai_service_id: 'svc-99',
     });
+
     const result = await preferenceRepository.getUserPreferences('user-1');
 
     expect(result.active_vision_ai_service_id).toBe('svc-99');
@@ -124,6 +129,33 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
     const params = mockClient.query.mock.calls[0][1];
     expect(params[VISION_AI_SERVICE_ID_PARAM]).toBe('svc-99');
     expect(params[VISION_AI_SERVICE_ID_GUARD_PARAM]).toBe(true);
+  });
+
+  it('round-trips the fast-vision and decision-gate pointers', async () => {
+    const row = {
+      user_id: 'user-1',
+      fast_vision_ai_service_id: 'svc-fast',
+      gate_ai_service_id: 'svc-gate',
+    };
+    mockClient.query.mockResolvedValueOnce({ rows: [row] });
+    mockClient.query.mockResolvedValueOnce({ rows: [row] });
+
+    await preferenceRepository.upsertUserPreferences({
+      user_id: 'user-1',
+      fast_vision_ai_service_id: 'svc-fast',
+      gate_ai_service_id: 'svc-gate',
+    });
+    const saved = mockClient.query.mock.calls[0];
+    expect(saved[0]).toContain('fast_vision_ai_service_id');
+    expect(saved[0]).toContain('gate_ai_service_id');
+    expect(saved[1][FAST_VISION_AI_SERVICE_ID_PARAM]).toBe('svc-fast');
+    expect(saved[1][FAST_VISION_AI_SERVICE_ID_GUARD_PARAM]).toBe(true);
+    expect(saved[1][GATE_AI_SERVICE_ID_PARAM]).toBe('svc-gate');
+    expect(saved[1][GATE_AI_SERVICE_ID_GUARD_PARAM]).toBe(true);
+    expect(
+      (await preferenceRepository.getUserPreferences('user-1'))
+        .fast_vision_ai_service_id
+    ).toBe('svc-fast');
   });
 
   it.each([true, false, undefined])(
@@ -201,7 +233,7 @@ describe('preferenceRepository bootstrapUserTimezoneIfUnset', () => {
       ]);
       expect(params[84]).toBe('brazil');
       expect(params[85]).toBeUndefined();
-      expect(params).toHaveLength(88);
+      expect(params).toHaveLength(92);
     }
   );
 

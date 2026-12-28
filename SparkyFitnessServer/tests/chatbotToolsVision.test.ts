@@ -3,11 +3,19 @@ import { buildVisionTools } from '../ai/tools/visionTools.js';
 import foodPhotoEstimationService from '../services/foodPhotoEstimationService.js';
 import labelScanService from '../services/labelScanService.js';
 import { toolOpts } from './helpers/toolExecutionOptions.js';
+import { estimateFoodPhotoWithRouting } from '../services/foodPhotoRouterService.js';
+import type { EstimateFoodPhotoNutritionInput } from '../services/foodPhotoEstimationService.js';
+import type { RoutedFoodPhotoInput } from '../services/foodPhotoRouterService.js';
+
+const { routePhoto } = vi.hoisted(() => ({ routePhoto: vi.fn() }));
 
 vi.mock('../services/foodPhotoEstimationService', () => ({
   default: {
     estimateFoodPhotoNutrition: vi.fn(),
   },
+}));
+vi.mock('../services/foodPhotoRouterService.js', () => ({
+  estimateFoodPhotoWithRouting: routePhoto,
 }));
 vi.mock('../services/labelScanService', () => ({
   default: {
@@ -76,6 +84,26 @@ let tools: ReturnType<typeof buildVisionTools>;
 beforeEach(() => {
   vi.clearAllMocks();
   tools = buildVisionTools('user-1');
+  vi.mocked(estimateFoodPhotoWithRouting).mockImplementation(
+    async (input: RoutedFoodPhotoInput) => {
+      const estimateInput: EstimateFoodPhotoNutritionInput = {
+        images: input.images,
+        userId: input.userId,
+      };
+      if (input.description !== undefined) {
+        estimateInput.description = input.description;
+      }
+      if (input.weightSlot !== undefined) {
+        estimateInput.weightSlot = input.weightSlot;
+      }
+      if (input.scaleContext !== undefined) {
+        estimateInput.scaleContext = input.scaleContext;
+      }
+      return foodPhotoEstimationService.estimateFoodPhotoNutrition(
+        estimateInput
+      );
+    }
+  );
 });
 
 describe('sparky_analyze_food_image', () => {

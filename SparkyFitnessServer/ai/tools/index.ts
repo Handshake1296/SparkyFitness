@@ -97,6 +97,8 @@ export interface ToolBuildContext {
    * builder does not); the tools read it at call time.
    */
   latestImageDataUrl?: string | null;
+  /** Product code decoded by the web client from the attached food photo. */
+  latestImageBarcode?: string | null;
   /** The active AI service config ID from the current chat session, if known. */
   serviceConfigId?: string | null;
   /**

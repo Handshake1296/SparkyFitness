@@ -72,6 +72,18 @@ describe('backward compatibility of the estimate contract', () => {
     ).toBe(true);
   });
 
+  it('accepts additive photo-routing metadata without changing legacy responses', () => {
+    const routed = foodPhotoEstimateResponseSchema.safeParse({
+      ...legacyResponse,
+      route: 'barcode',
+      matched_barcode_food: validMatch,
+    });
+    expect(routed.success).toBe(true);
+    expect(foodPhotoEstimateResponseSchema.parse(legacyResponse).route).toBe(
+      undefined
+    );
+  });
+
   it('leaves the new item fields undefined rather than defaulting them', () => {
     const item = foodPhotoEstimateItemSchema.parse(legacyItem);
     expect(item.item_id).toBeUndefined();

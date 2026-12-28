@@ -139,6 +139,8 @@ async function updateUserPreferences(
         default_barcode_provider_id = CASE WHEN $27 THEN $26 ELSE default_barcode_provider_id END,
         active_ai_service_id = CASE WHEN $38 THEN $37 ELSE active_ai_service_id END,
         active_vision_ai_service_id = CASE WHEN $42 THEN $41 ELSE active_vision_ai_service_id END,
+        fast_vision_ai_service_id = CASE WHEN $90 THEN $89 ELSE fast_vision_ai_service_id END,
+        gate_ai_service_id = CASE WHEN $92 THEN $91 ELSE gate_ai_service_id END,
         active_voice_ai_service_id = CASE WHEN $55 THEN $54 ELSE active_voice_ai_service_id END,
         voice_input_enabled = COALESCE($56, voice_input_enabled),
         adaptive_activity_separate = COALESCE($57, adaptive_activity_separate),
@@ -266,6 +268,10 @@ async function updateUserPreferences(
         preferenceData.calorie_burn_dedup_mode,
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
+        preferenceData.fast_vision_ai_service_id,
+        'fast_vision_ai_service_id' in preferenceData,
+        preferenceData.gate_ai_service_id,
+        'gate_ai_service_id' in preferenceData,
       ]
     );
     return result.rows[0];
@@ -366,6 +372,8 @@ async function upsertUserPreferences(
        active_ai_service_id,
        measurement_decimal_places,
        active_vision_ai_service_id,
+       fast_vision_ai_service_id,
+       gate_ai_service_id,
        active_voice_ai_service_id,
        voice_input_enabled,
        added_sugar_algorithm,
@@ -431,6 +439,8 @@ async function upsertUserPreferences(
        $37,
        COALESCE($40, 0),
        $41,
+       $89,
+       $91,
        $54,
        COALESCE($56, TRUE),
        COALESCE($43, 'WHO_IDEAL'),
@@ -515,6 +525,8 @@ async function upsertUserPreferences(
        default_barcode_provider_id = CASE WHEN $28 THEN EXCLUDED.default_barcode_provider_id ELSE user_preferences.default_barcode_provider_id END,
        active_ai_service_id = CASE WHEN $38 THEN EXCLUDED.active_ai_service_id ELSE user_preferences.active_ai_service_id END,
        active_vision_ai_service_id = CASE WHEN $42 THEN EXCLUDED.active_vision_ai_service_id ELSE user_preferences.active_vision_ai_service_id END,
+       fast_vision_ai_service_id = CASE WHEN $90 THEN EXCLUDED.fast_vision_ai_service_id ELSE user_preferences.fast_vision_ai_service_id END,
+       gate_ai_service_id = CASE WHEN $92 THEN EXCLUDED.gate_ai_service_id ELSE user_preferences.gate_ai_service_id END,
        active_voice_ai_service_id = CASE WHEN $55 THEN EXCLUDED.active_voice_ai_service_id ELSE user_preferences.active_voice_ai_service_id END,
        voice_input_enabled = COALESCE($56, user_preferences.voice_input_enabled),
        adaptive_activity_separate = COALESCE($57, user_preferences.adaptive_activity_separate),
@@ -656,6 +668,10 @@ async function upsertUserPreferences(
         preferenceData.calorie_burn_dedup_mode,
         preferenceData.running_critical_power_watts ?? null,
         'running_critical_power_watts' in preferenceData,
+        preferenceData.fast_vision_ai_service_id,
+        'fast_vision_ai_service_id' in preferenceData,
+        preferenceData.gate_ai_service_id,
+        'gate_ai_service_id' in preferenceData,
       ]
     );
     return result.rows[0];

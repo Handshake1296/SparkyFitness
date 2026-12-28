@@ -105,6 +105,8 @@ function withoutOwnerOnlyWrites(
   delete copy.breastfeeding_mode;
   delete copy.breastfeeding_baby_birth_date;
   delete copy.breastfeeding_kcal_override;
+  delete copy.fast_vision_ai_service_id;
+  delete copy.gate_ai_service_id;
   return copy;
 }
 
