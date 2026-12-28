@@ -1,0 +1,12 @@
+services:
+  sparkyfitness-server:
+    image: ghcr.io/handshake1296/sparkyfitness-server:fork-latest
+    environment:
+      SPARKY_FITNESS_HA_URL: ${SPARKY_FITNESS_HA_URL:-}
+      SPARKY_FITNESS_HA_TOKEN: ${SPARKY_FITNESS_HA_TOKEN:-}
+      SPARKY_FITNESS_HA_SCALE_ENTITY_ID: ${SPARKY_FITNESS_HA_SCALE_ENTITY_ID:-}
+      SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID: ${SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID:-}
+      SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY: ${SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY:-false}
+
+  sparkyfitness-frontend:
+    image: ghcr.io/handshake1296/sparkyfitness-frontend:fork-latest

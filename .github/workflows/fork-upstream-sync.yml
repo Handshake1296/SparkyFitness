@@ -1,0 +1,294 @@
+name: Fork upstream sync
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Upstream revision to merge into the deploy branch"
+        required: true
+        default: latest_release
+        type: choice
+        options:
+          - latest_release
+          - main
+      auto_merge:
+        description: "Enable merge queue/auto-merge after all checks pass"
+        required: true
+        default: false
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: fork-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync upstream into fork
+    if: github.repository == 'Handshake1296/SparkyFitness'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      TARGET: ${{ inputs.target || 'latest_release' }}
+      AUTO_MERGE: ${{ inputs.auto_merge == true && 'true' || 'false' }}
+      DEPLOY_BRANCH: fork
+      UPSTREAM_REPOSITORY: CodeWithCJ/SparkyFitness
+      GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+      HAS_SYNC_PAT: ${{ secrets.FORK_SYNC_TOKEN != '' && 'true' || 'false' }}
+    steps:
+      - name: Check out deploy branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.DEPLOY_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+
+      - name: Configure git and credentials
+        run: |
+          git config user.name "SparkyFitness Fork Sync"
+          git config user.email "fork-sync@users.noreply.github.com"
+          gh auth setup-git
+
+      - name: Fetch and mirror upstream main
+        id: mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPOSITORY}.git"
+          git fetch --force upstream \
+            '+refs/heads/main:refs/remotes/upstream/main' \
+            '+refs/tags/*:refs/tags/*'
+
+          upstream_sha=$(git rev-parse upstream/main)
+          old_main_sha=$(git ls-remote origin refs/heads/main | awk 'NR == 1 { print $1 }')
+          if [[ -n "$old_main_sha" && "$old_main_sha" != "$upstream_sha" ]]; then
+            git push \
+              --force-with-lease="refs/heads/main:${old_main_sha}" \
+              origin \
+              "refs/remotes/upstream/main:refs/heads/main"
+          elif [[ -z "$old_main_sha" ]]; then
+            git push origin "refs/remotes/upstream/main:refs/heads/main"
+          fi
+
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve sync target
+        id: target
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$TARGET" in
+            latest_release)
+              label=$(gh api "repos/${UPSTREAM_REPOSITORY}/releases/latest" --jq '.tag_name')
+              target_sha=$(git rev-parse "refs/tags/${label}^{commit}")
+              ;;
+            main)
+              label="main"
+              target_sha=$(git rev-parse upstream/main)
+              ;;
+            *)
+              echo "Unsupported sync target: $TARGET" >&2
+              exit 2
+              ;;
+          esac
+
+          if [[ -z "$label" || -z "$target_sha" ]]; then
+            echo "Could not resolve an upstream target." >&2
+            exit 1
+          fi
+
+          branch_safe=$(printf '%s' "$label" | tr -c 'A-Za-z0-9._-' '-')
+          if [[ "$label" == "main" ]]; then
+            branch_safe="main-$(date -u +%Y%m%d)"
+          fi
+
+          echo "label=$label" >> "$GITHUB_OUTPUT"
+          echo "sha=$target_sha" >> "$GITHUB_OUTPUT"
+          echo "branch=sync/upstream-${branch_safe}" >> "$GITHUB_OUTPUT"
+
+      - name: Merge upstream into deploy branch
+        id: merge
+        env:
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+          TARGET_LABEL: ${{ steps.target.outputs.label }}
+          SYNC_BRANCH: ${{ steps.target.outputs.branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git fetch origin "$DEPLOY_BRANCH"
+          if git merge-base --is-ancestor "$TARGET_SHA" "origin/$DEPLOY_BRANCH"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "conflicted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git checkout -B "$SYNC_BRANCH" "origin/$DEPLOY_BRANCH"
+          if ! git merge --no-commit --no-ff "$TARGET_SHA"; then
+            unresolved_before=()
+            while IFS= read -r path; do
+              [[ -n "$path" ]] && unresolved_before+=("$path")
+            done < <(git diff --name-only --diff-filter=U)
+
+            for path in "${unresolved_before[@]}"; do
+              case "$path" in
+                db_schema_backup.sql)
+                  git checkout --theirs -- "$path" 2>/dev/null || git rm -f -- "$path"
+                  git add -- "$path" 2>/dev/null || true
+                  ;;
+                .github/workflows/ci-tests.yml|.github/workflows/zizmor.yml|.github/scripts/zizmor.test.cjs|.github/workflows/fork-*.yml)
+                  git checkout --ours -- "$path"
+                  git add -- "$path"
+                  ;;
+                .github/workflows/*|.github/scripts/*|.github/actions/*)
+                  git rm -f -- "$path"
+                  ;;
+              esac
+            done
+          fi
+
+          unresolved_after=()
+          while IFS= read -r path; do
+            [[ -n "$path" ]] && unresolved_after+=("$path")
+          done < <(git diff --name-only --diff-filter=U)
+
+          if (( ${#unresolved_after[@]} > 0 )); then
+            {
+              echo "conflicts<<CONFLICTS"
+              printf '%s\n' "${unresolved_after[@]}"
+              echo "CONFLICTS"
+            } >> "$GITHUB_OUTPUT"
+            git merge --abort
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "conflicted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if git diff --cached --quiet && git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "conflicted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git commit -m "chore(sync): merge ${TARGET_LABEL} into fork"
+          remote_sync_sha=$(git ls-remote origin "refs/heads/${SYNC_BRANCH}" |
+            awk 'NR == 1 { print $1 }')
+          if [[ -n "$remote_sync_sha" ]]; then
+            git push \
+              --force-with-lease="refs/heads/${SYNC_BRANCH}:${remote_sync_sha}" \
+              origin "HEAD:${SYNC_BRANCH}"
+          else
+            git push origin "HEAD:${SYNC_BRANCH}"
+          fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "conflicted=false" >> "$GITHUB_OUTPUT"
+
+      - name: Open or update sync pull request
+        if: steps.merge.outputs.changed == 'true' && steps.merge.outputs.conflicted == 'false'
+        env:
+          SYNC_BRANCH: ${{ steps.target.outputs.branch }}
+          TARGET_LABEL: ${{ steps.target.outputs.label }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr_url=$(gh pr list \
+            --repo "$GITHUB_REPOSITORY" \
+            --base "$DEPLOY_BRANCH" \
+            --head "$SYNC_BRANCH" \
+            --state open \
+            --json url \
+            --jq '.[0].url')
+
+          body_file="$RUNNER_TEMP/upstream-sync-pr.md"
+          cat > "$body_file" <<EOF
+          Merge upstream **${UPSTREAM_REPOSITORY}** \`${TARGET_LABEL}\` (\`${TARGET_SHA}\`) into \`${DEPLOY_BRANCH}\`.
+
+          - Upstream changes are isolated from the fork deployment branch.
+          - Conflicts on \`db_schema_backup.sql\` use the upstream version.
+          - Removed upstream automation files stay removed in the fork.
+          - Review the CI result before enabling auto-merge.
+          EOF
+
+          if [[ -z "$pr_url" ]]; then
+            pr_url=$(gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base "$DEPLOY_BRANCH" \
+              --head "$SYNC_BRANCH" \
+              --title "chore(sync): merge ${TARGET_LABEL} into fork" \
+              --body-file "$body_file")
+          else
+            gh pr edit "$pr_url" --repo "$GITHUB_REPOSITORY" \
+              --body-file "$body_file"
+          fi
+
+          if [[ "$AUTO_MERGE" == "true" ]]; then
+            gh pr merge "$pr_url" --auto --merge
+          fi
+          if [[ "$HAS_SYNC_PAT" != "true" ]]; then
+            gh workflow run ci-tests.yml --ref "$SYNC_BRANCH"
+          fi
+
+          echo "Sync pull request: $pr_url"
+
+      - name: Open or update conflict issue
+        if: steps.merge.outputs.conflicted == 'true'
+        env:
+          TARGET_LABEL: ${{ steps.target.outputs.label }}
+          TARGET_SHA: ${{ steps.target.outputs.sha }}
+          CONFLICTS: ${{ steps.merge.outputs.conflicts }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh label create upstream-sync-conflict \
+            --repo "$GITHUB_REPOSITORY" \
+            --color C62828 \
+            --description "Manual resolution required for an upstream sync" \
+            2>/dev/null || true
+
+          issue_file="$RUNNER_TEMP/upstream-sync-conflict.md"
+          {
+            echo "Upstream **${UPSTREAM_REPOSITORY}** target \`${TARGET_LABEL}\` (\`${TARGET_SHA}\`) could not be merged automatically into \`${DEPLOY_BRANCH}\`."
+            echo
+            echo "### Conflicting files"
+            while IFS= read -r path; do
+              [[ -n "$path" ]] && printf -- '- \`%s\`\n' "$path"
+            done <<< "$CONFLICTS"
+            echo
+            echo "### Local resolution"
+            echo
+            echo '```sh'
+            echo "git fetch upstream"
+            echo "git checkout ${DEPLOY_BRANCH}"
+            echo "git merge ${TARGET_SHA}"
+            echo '```'
+          } > "$issue_file"
+
+          existing=$(gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --label upstream-sync-conflict \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number')
+          if [[ -n "$existing" ]]; then
+            gh issue edit "$existing" \
+              --repo "$GITHUB_REPOSITORY" \
+              --body-file "$issue_file"
+          else
+            gh issue create \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Resolve upstream sync conflicts (${TARGET_LABEL})" \
+              --label upstream-sync-conflict \
+              --body-file "$issue_file"
+          fi
