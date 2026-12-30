@@ -579,6 +579,7 @@ describe('published (flat) chatbot tool schemas', () => {
       schema: AnalyzeFoodImageSchema,
       properties: [
         'image_url',
+        'barcode',
         'description',
         'total_weight',
         'meal_type',

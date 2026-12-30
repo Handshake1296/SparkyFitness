@@ -105,6 +105,12 @@ const DELIBERATE_OMISSIONS: Omission[] = [
       'Photo matching scores candidates on a fixed feature vector, not the full nutrient block.',
   },
   {
+    file: /^services\/(foodPhotoBarcodeService|mealTemplateGateService)\.ts$/,
+    columns: TRACKED_COLUMNS,
+    reason:
+      'Barcode and saved-meal estimates map the nutrients supported by FoodPhotoEstimateMacros, not the full nutrient block.',
+  },
+  {
     file: /^models\/reportRepository\.ts$/,
     columns: ['water_ml'],
     reason:

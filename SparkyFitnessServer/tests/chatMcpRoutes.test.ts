@@ -188,10 +188,38 @@ describe('/api/chat/stream approval capability', () => {
         undefined,
         undefined,
         undefined,
+        undefined,
         undefined
       );
     }
   );
+  it.each([
+    ['  abcd1234  ', 'ABCD1234'],
+    ['not a barcode!', undefined],
+  ])('passes the normalized photo barcode (%s)', async (barcode, expected) => {
+    const messages = [{ role: 'user', content: 'Hello.' }];
+    const result = await request(app).post('/api/chat/stream').send({
+      messages,
+      service_config_id: 'svc-1',
+      foodPhotoBarcode: barcode,
+    });
+    expect(result.status).toBe(200);
+    expect(chatService.processChatMessageStream).toHaveBeenCalledWith(
+      messages,
+      'svc-1',
+      'owner',
+      'owner',
+      false,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      expected
+    );
+  });
   it('rejects a nonboolean capability', async () => {
     const result = await request(app)
       .post('/api/chat/stream')
@@ -298,6 +326,7 @@ describe('resumable chat turns', () => {
       first,
       expect.any(AbortSignal),
       expect.any(String),
+      undefined,
       undefined
     );
     expect(claimChatTurn).toHaveBeenCalledTimes(1);
