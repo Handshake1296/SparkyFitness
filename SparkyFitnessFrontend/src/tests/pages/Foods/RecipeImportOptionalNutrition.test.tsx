@@ -166,9 +166,21 @@ it.each([null, undefined, -1, Number.NaN, Number.POSITIVE_INFINITY, 0])(
     jest.mocked(getFoodById).mockResolvedValue(food);
     let posted: Record<string, unknown> | undefined;
     const originalFetch = global.fetch;
-    global.fetch = jest
+    const fetchMock = jest
       .fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
       .mockImplementation(async (url, options) => {
+        if (url === '/api/user-preferences' || url === '/api/v2/scale/status') {
+          expect(options?.method).toBe('GET');
+          const data =
+            url === '/api/v2/scale/status' ? { available: false } : {};
+          return {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: async () => data,
+            text: async () => JSON.stringify(data),
+          } as Response;
+        }
         expect(url).toBe('/api/foods/food-variants');
         expect(options?.method).toBe('POST');
         posted = JSON.parse(String(options?.body)) as Record<string, unknown>;
@@ -189,6 +201,7 @@ it.each([null, undefined, -1, Number.NaN, Number.POSITIVE_INFINITY, 0])(
           text: async () => JSON.stringify(readback),
         } as Response;
       });
+    global.fetch = fetchMock;
     try {
       const { client } = setup();
       expect(screen.getByRole('button', { name: 'Save meal' })).toBeDisabled();
@@ -203,7 +216,12 @@ it.each([null, undefined, -1, Number.NaN, Number.POSITIVE_INFINITY, 0])(
         expect(screen.getByLabelText('Quantity')).toHaveValue('0.6')
       );
       fireEvent.click(screen.getByRole('button', { name: 'Update Food' }));
-      await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(posted).toBeDefined());
+      expect(
+        fetchMock.mock.calls.filter(
+          ([url]) => url === '/api/foods/food-variants'
+        )
+      ).toHaveLength(1);
       expect(posted).toEqual(
         expect.objectContaining({
           serving_size: 1,
