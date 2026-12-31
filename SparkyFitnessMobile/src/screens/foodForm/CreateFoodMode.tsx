@@ -90,6 +90,7 @@ import { setPendingActionTagSelection } from '../../services/actionTagSelection'
 import { setPendingContainerLinkSelection } from '../../services/waterContainerLinkSelection';
 import { isFoodSelectionMode } from '../../utils/foodPickerMode';
 import { BarcodeField } from './BarcodeField';
+import { LabelScanScale } from './LabelScanScale';
 import {
   FOOD_VARIANT_FIELDS,
   hasFoodFormChanges,
@@ -1335,6 +1336,15 @@ export function CreateFoodMode({
                   {formServingUnit}
                 </Text>
               </View>
+              {params.labelScanSource ? (
+                <LabelScanScale
+                  unit={formServingUnit}
+                  onUseQuantity={(value) => {
+                    setQuantityText(String(value));
+                    setQuantityTouched(true);
+                  }}
+                />
+              ) : null}
               <Text className="text-text-secondary text-sm mt-2">
                 {t('foodEntryAdd.labels.mealMakes', {
                   defaultValue: 'meal makes {{formattedCount}} servings',

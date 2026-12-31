@@ -42,6 +42,8 @@ The lookup uses the **Default Barcode Provider**. With none set, the first provi
 
 The **Nutrition label** tab builds a food from a photo of the Nutrition Facts panel. Check the values, add a name if none was read, then save. This needs an AI service that reads images, set under **Settings → AI Service**. See [AI Assistant](/features/ai-assistant) when a label scan fails.
 
+In the mobile app, when a kitchen scale is configured, **Use scale** copies a fresh, steady reading into the amount to log. The label's serving and nutrition values stay unchanged. The scale reading and serving unit must be compatible.
+
 ## Library or provider
 
 Every search reads two places. **Your library** holds the foods and exercises you saved, plus anything family shared with you and anything shared publicly. **Providers** are the online sources you set up in [External Providers](/features/settings/external-providers); picking one, or **All Providers** for foods, searches it live, and a result you add is saved to your library.
