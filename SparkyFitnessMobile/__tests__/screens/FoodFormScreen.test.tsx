@@ -29,7 +29,7 @@ import {
   deleteFoodVariant,
   updateFoodEntriesSnapshot,
 } from '../../src/services/api/foodsApi';
-import type { FoodHealthScore } from '@workspace/shared';
+import type { FoodHealthScore, ScaleReading } from '@workspace/shared';
 import { createFoodEntry } from '../../src/services/api/foodEntriesApi';
 import type { FoodEntry } from '../../src/types/foodEntries';
 import type { FoodItem, FoodVariantDetail } from '../../src/types/foods';
@@ -42,6 +42,8 @@ const mockPop = jest.fn((count: number) => ({
 }));
 const mockPopToTop = jest.fn(() => ({ type: 'POP_TO_TOP' }));
 const mockFoodForm = jest.fn();
+let mockScaleReading: ScaleReading | null = null;
+let mockScaleAvailable = false;
 let mockLiveQueryClient: QueryClient | undefined;
 const mockNavigation = {
   setOptions: jest.fn(),
@@ -57,12 +59,21 @@ jest.mock('@react-navigation/native', () => {
   return {
     ...actual,
     useNavigation: () => mockNavigation,
+    useIsFocused: () => true,
     StackActions: {
       pop: (count: number) => mockPop(count),
       popToTop: () => mockPopToTop(),
     },
   };
 });
+
+jest.mock('../../src/hooks/useLiveScale', () => ({
+  useScaleReading: () => ({
+    available: mockScaleAvailable,
+    reading: mockScaleReading,
+    observedAt: Date.now(),
+  }),
+}));
 
 jest.mock('../../src/hooks', () => ({
   useMealTypes: jest.fn(),
@@ -622,6 +633,8 @@ describe('FoodFormScreen', () => {
     jest.clearAllMocks();
     answerSyncPrompt('keep');
     mockFoodForm.mockClear();
+    mockScaleAvailable = false;
+    mockScaleReading = null;
     mockPortionDraft = [];
     mockEquivalentDraft = [];
     mockCustomNutrientDraft = {};
@@ -2682,6 +2695,131 @@ describe('FoodFormScreen', () => {
       })
     );
     expect(mockAddEntry).not.toHaveBeenCalled();
+  });
+
+  it('uses the scale for the logged amount without changing label nutrition', async () => {
+    mockScaleAvailable = true;
+    mockScaleReading = {
+      grams: 125,
+      volumeMl: null,
+      unit: 'g',
+      connected: true,
+      stable: true,
+      updatedAt: new Date().toISOString(),
+    };
+    const screen = renderScreen({
+      mode: 'create-food',
+      date: '2026-04-23',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '100', servingUnit: 'g' },
+    });
+
+    fireEvent.changeText(screen.getByTestId('form-quantity-input'), '90');
+    expect(screen.getByTestId('form-quantity-input').props.value).toBe('90');
+    fireEvent.press(screen.getByText('Use scale: 125 g'));
+    expect(screen.getByTestId('form-quantity-input').props.value).toBe('125');
+    fireEvent.changeText(screen.getByTestId('form-quantity-input'), '90');
+    fireEvent.press(screen.getByText('Use scale: 125 g'));
+    fireEvent.press(screen.getByText('Add Food'));
+
+    await waitFor(() =>
+      expect(mockAddEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          saveFoodPayload: expect.objectContaining({
+            serving_size: 100,
+            serving_unit: 'g',
+            calories: 200,
+          }),
+          createEntryPayload: expect.objectContaining({
+            quantity: 125,
+            unit: 'g',
+          }),
+        })
+      )
+    );
+  });
+
+  it('uses millilitres only for a compatible label unit', () => {
+    mockScaleAvailable = true;
+    mockScaleReading = {
+      grams: null,
+      volumeMl: 250,
+      unit: 'ml',
+      connected: true,
+      stable: true,
+      updatedAt: new Date().toISOString(),
+    };
+    const screen = renderScreen({
+      mode: 'create-food',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '100', servingUnit: 'ml' },
+    });
+    fireEvent.press(screen.getByText('Use scale: 250 ml'));
+    expect(screen.getByTestId('form-quantity-input').props.value).toBe('250');
+    screen.unmount();
+
+    const incompatible = renderScreen({
+      mode: 'create-food',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '100', servingUnit: 'g' },
+    });
+    expect(
+      incompatible.getByText(
+        'The scale and serving units do not match. Choose compatible units.'
+      )
+    ).toBeTruthy();
+    expect(incompatible.getByTestId('form-quantity-input').props.value).toBe(
+      '100'
+    );
+  });
+
+  it('converts a scale weight into the label serving unit', () => {
+    mockScaleAvailable = true;
+    mockScaleReading = {
+      grams: 28.3495,
+      volumeMl: null,
+      unit: 'g',
+      connected: true,
+      stable: true,
+      updatedAt: new Date().toISOString(),
+    };
+    const screen = renderScreen({
+      mode: 'create-food',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '1', servingUnit: 'oz' },
+    });
+    fireEvent.press(screen.getByText('Use scale: 1 oz'));
+    expect(screen.getByTestId('form-quantity-input').props.value).toBe('1');
+  });
+
+  it('does not offer an unstable or stale scale reading', () => {
+    mockScaleAvailable = true;
+    mockScaleReading = {
+      grams: 125,
+      volumeMl: null,
+      unit: 'g',
+      connected: true,
+      stable: false,
+      updatedAt: new Date().toISOString(),
+    };
+    const screen = renderScreen({
+      mode: 'create-food',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '100', servingUnit: 'g' },
+    });
+    expect(screen.queryByText('Use scale: 125 g')).toBeNull();
+    screen.unmount();
+    mockScaleReading = {
+      ...mockScaleReading,
+      stable: true,
+      updatedAt: new Date(Date.now() - 61_000).toISOString(),
+    };
+    const stale = renderScreen({
+      mode: 'create-food',
+      labelScanSource: 'server',
+      initialFood: { servingSize: '100', servingUnit: 'g' },
+    });
+    expect(stale.queryByText('Use scale: 125 g')).toBeNull();
   });
 
   it('keeps the normal save-and-log flow outside meal-builder mode and pops to top on success', async () => {

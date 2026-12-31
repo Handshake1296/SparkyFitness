@@ -3,6 +3,7 @@ import {
   liveScaleGrams,
   liveScaleState,
   type LiveScaleState,
+  type ScaleReading,
 } from '@workspace/shared';
 import { fetchScaleReading, fetchScaleStatus } from '../services/api/scaleApi';
 
@@ -21,11 +22,14 @@ export interface LiveScaleInfo {
 }
 
 /**
- * Polls the Home Assistant scale once a second while `enabled` (the photo
- * screen is focused). Polling rather than the SSE stream keeps it on the plain
+ * Polls while the relevant screen is focused. Polling keeps it on the plain
  * authenticated fetch the app already uses.
  */
-export function useLiveScale(enabled: boolean): LiveScaleInfo {
+export function useScaleReading(enabled: boolean): {
+  available: boolean;
+  reading: ScaleReading | null;
+  observedAt: number;
+} {
   const status = useQuery({
     queryKey: scaleStatusQueryKey,
     queryFn: fetchScaleStatus,
@@ -42,18 +46,23 @@ export function useLiveScale(enabled: boolean): LiveScaleInfo {
     refetchIntervalInBackground: false,
     retry: false,
     gcTime: 0,
-    // Judged when each poll lands, not during render.
-    select: (data) => ({
-      state: liveScaleState(data, Date.now()),
-      grams: liveScaleGrams(data),
-    }),
   });
 
-  const state: LiveScaleState =
-    reading.isError || !reading.data ? 'not_connected' : reading.data.state;
+  return {
+    available,
+    reading: reading.isError ? null : (reading.data ?? null),
+    observedAt: reading.dataUpdatedAt,
+  };
+}
+
+export function useLiveScale(enabled: boolean): LiveScaleInfo {
+  const { available, reading, observedAt } = useScaleReading(enabled);
+  const state: LiveScaleState = !reading
+    ? 'not_connected'
+    : liveScaleState(reading, observedAt);
   return {
     available,
     state,
-    grams: state === 'not_connected' ? null : (reading.data?.grams ?? null),
+    grams: state === 'not_connected' ? null : liveScaleGrams(reading),
   };
 }

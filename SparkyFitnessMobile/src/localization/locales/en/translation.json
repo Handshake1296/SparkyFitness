@@ -6030,6 +6030,11 @@
     "perServing": "per serving",
     "saveToDatabase": "Save to Database",
     "shareFoodPublicly": "Share this food publicly",
+    "scale": {
+      "useReading": "Use scale: {{quantity}} {{unit}}",
+      "incompatible": "The scale and serving units do not match. Choose compatible units.",
+      "waiting": "Waiting for a fresh, steady scale reading."
+    },
     "actions": {
       "addFood": "Add Food"
     },
