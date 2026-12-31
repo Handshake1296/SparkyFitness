@@ -1,23 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
+import {
+  liveScaleGrams,
+  liveScaleState,
+  type LiveScaleState,
+} from '@workspace/shared';
 import { fetchScaleReading, fetchScaleStatus } from '../services/api/scaleApi';
 
 const SCALE_POLL_MS = 1000;
-/** Readings older than this are not shown as live; the server uses the same bound. */
-const STALE_READING_MS = 30_000;
 
 const scaleStatusQueryKey = ['scale', 'status'] as const;
 const scaleReadingQueryKey = ['scale', 'current'] as const;
 
-export interface LiveScaleState {
+export interface LiveScaleInfo {
   /** The server has a Home Assistant scale configured. */
   available: boolean;
-  /** Connected and recent enough to show. */
-  connected: boolean;
+  /** What the server would do with the scale's weight for a photo right now. */
+  state: LiveScaleState;
+  /** The weight on the scale; null while it is not connected. */
   grams: number | null;
-  /** True once the scale has settled; null when the scale does not say. */
-  stable: boolean | null;
-  /** The server would use this reading for a photo right now. */
-  usable: boolean;
 }
 
 /**
@@ -25,7 +25,7 @@ export interface LiveScaleState {
  * screen is focused). Polling rather than the SSE stream keeps it on the plain
  * authenticated fetch the app already uses.
  */
-export function useLiveScale(enabled: boolean): LiveScaleState {
+export function useLiveScale(enabled: boolean): LiveScaleInfo {
   const status = useQuery({
     queryKey: scaleStatusQueryKey,
     queryFn: fetchScaleStatus,
@@ -43,24 +43,17 @@ export function useLiveScale(enabled: boolean): LiveScaleState {
     retry: false,
     gcTime: 0,
     // Judged when each poll lands, not during render.
-    select: (data) => {
-      const updatedAt = Date.parse(data.updatedAt);
-      const fresh =
-        Number.isFinite(updatedAt) &&
-        Date.now() - updatedAt <= STALE_READING_MS;
-      return { ...data, fresh };
-    },
+    select: (data) => ({
+      state: liveScaleState(data, Date.now()),
+      grams: liveScaleGrams(data),
+    }),
   });
 
-  const data = reading.data;
-  const connected = Boolean(data?.connected && data.fresh && !reading.isError);
-  const grams = connected ? (data?.grams ?? null) : null;
-  const stable = connected ? (data?.stable ?? null) : null;
+  const state: LiveScaleState =
+    reading.isError || !reading.data ? 'not_connected' : reading.data.state;
   return {
     available,
-    connected,
-    grams,
-    stable,
-    usable: connected && stable === true && grams !== null && grams >= 0.01,
+    state,
+    grams: state === 'not_connected' ? null : (reading.data?.grams ?? null),
   };
 }

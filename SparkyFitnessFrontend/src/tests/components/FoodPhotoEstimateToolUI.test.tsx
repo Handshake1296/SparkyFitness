@@ -108,6 +108,39 @@ beforeEach(() => {
   mockLogEstimate.mockReset();
 });
 
+describe('FoodPhotoEstimateToolUI scale line', () => {
+  const withEstimate = (extra: Record<string, unknown>) =>
+    ({
+      ...propsFor('sparky_analyze_food_image'),
+      result: { estimate: { ...estimate, ...extra } },
+    }) as unknown as ComponentProps<typeof FoodPhotoEstimateToolUI>;
+
+  it('shows the weight read from the scale', () => {
+    render(
+      <FoodPhotoEstimateToolUI
+        {...withEstimate({
+          measured_weight: { grams: 312.4, source: 'live_scale' },
+          live_scale_status: 'used',
+        })}
+      />
+    );
+    expect(
+      screen.getByText('Weighed on your scale: 312 g')
+    ).toBeInTheDocument();
+  });
+
+  it('says when the scale was not connected, and nothing without a scale', () => {
+    const { rerender } = render(
+      <FoodPhotoEstimateToolUI
+        {...withEstimate({ live_scale_status: 'not_connected' })}
+      />
+    );
+    expect(screen.getByText(/Scale not connected/)).toBeInTheDocument();
+    rerender(<FoodPhotoEstimateToolUI {...withEstimate({})} />);
+    expect(screen.queryByText(/scale/i)).not.toBeInTheDocument();
+  });
+});
+
 describe('FoodPhotoEstimateToolUI for a described meal', () => {
   it('shows no photo-attach toggle for the text tool even with an earlier image', () => {
     const { container } = render(

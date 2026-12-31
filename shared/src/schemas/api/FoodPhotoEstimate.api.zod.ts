@@ -14,6 +14,19 @@ import { z } from 'zod';
 export const FOOD_ESTIMATE_TEXT_MAX_LENGTH = 1000;
 export const MEAL_TEMPLATE_GATE_MIN_CONFIDENCE = 0.9;
 
+/** Portion sizes the saved-meal match may suggest when nothing was weighed. */
+export type MealTemplatePortionFactor = 0.5 | 1 | 1.5;
+
+export const foodPhotoLiveScaleStatusSchema = z.enum([
+  'used',
+  'settling',
+  'no_weight',
+  'not_connected',
+]);
+export type FoodPhotoLiveScaleStatus = z.infer<
+  typeof foodPhotoLiveScaleStatusSchema
+>;
+
 export const foodPhotoEstimateConfidenceSchema = z.enum([
   'high',
   'medium',
@@ -252,6 +265,12 @@ export const foodPhotoEstimateResponseSchema = z
         meal_name: z.string(),
         suggested_quantity: z.number().positive(),
         suggested_unit: z.string(),
+        /**
+         * The rough portion the photo shows against one standard serving,
+         * judged only when no weight was measured. Already applied to
+         * `suggested_quantity` and the nutrition.
+         */
+        portion_factor: z.number().positive().optional().catch(undefined),
       })
       .optional(),
     matched_barcode_food: foodPhotoEstimateMatchSchema.optional(),
@@ -270,6 +289,14 @@ export const foodPhotoEstimateResponseSchema = z
         grams: z.number().positive(),
         source: z.enum(['entered', 'live_scale']),
       })
+      .optional()
+      .catch(undefined),
+    /**
+     * What the server's kitchen scale contributed to this photo. Present only
+     * when a scale is set up and no weight was typed: `used` (see
+     * `measured_weight`), or why its weight was left out.
+     */
+    live_scale_status: foodPhotoLiveScaleStatusSchema
       .optional()
       .catch(undefined),
   })

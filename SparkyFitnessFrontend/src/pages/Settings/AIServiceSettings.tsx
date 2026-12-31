@@ -71,6 +71,9 @@ const AIServiceSettings = () => {
   // dropdown and the global "Active" badge both key off the single selection
   // below, validated against this set so a stale pointer can never win.
   const enabledServices = services.filter((s) => s.is_active);
+  const conversationServices = enabledServices.filter(
+    (s) => s.model_type !== 'decision'
+  );
   const activeServiceId =
     enabledServices.find((s) => s.id === preferencesData?.active_ai_service_id)
       ?.id ??
@@ -595,6 +598,7 @@ const AIServiceSettings = () => {
     setEditData({
       service_name: service.service_name,
       service_type: service.service_type,
+      model_type: service.model_type,
       api_key: '',
       custom_url: service.custom_url,
       system_prompt: service.system_prompt || '',
@@ -691,6 +695,7 @@ const AIServiceSettings = () => {
                 onTestConnection={(model) =>
                   testConnection({
                     service_type: newService.service_type,
+                    model_type: newService.model_type,
                     api_key: newService.api_key,
                     custom_url: newService.custom_url ?? undefined,
                     model_name: model,
@@ -753,7 +758,7 @@ const AIServiceSettings = () => {
                         />
                       </SelectTrigger>
                       <SelectContent>
-                        {enabledServices.map((service) => (
+                        {conversationServices.map((service) => (
                           <SelectItem key={service.id} value={service.id}>
                             {service.service_name}
                             {service.model_name
@@ -801,7 +806,7 @@ const AIServiceSettings = () => {
                             'Same as Chat configuration'
                           )}
                         </SelectItem>
-                        {enabledServices.map((service) => (
+                        {conversationServices.map((service) => (
                           <SelectItem key={service.id} value={service.id}>
                             {service.service_name}
                             {service.model_name
@@ -848,7 +853,7 @@ const AIServiceSettings = () => {
                             'Same as vision configuration'
                           )}
                         </SelectItem>
-                        {enabledServices.map((service) => (
+                        {conversationServices.map((service) => (
                           <SelectItem key={service.id} value={service.id}>
                             {service.service_name}
                             {service.model_name
@@ -939,6 +944,7 @@ const AIServiceSettings = () => {
                             id: service.id,
                             service_type:
                               editData.service_type || service.service_type,
+                            model_type: editData.model_type,
                             api_key: editData.api_key,
                             custom_url: editData.custom_url ?? undefined,
                             model_name: model,

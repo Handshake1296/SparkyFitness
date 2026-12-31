@@ -26,6 +26,7 @@ import {
 import {
   cancelChatTurn,
   getChatTurnStatus,
+  getAiServiceSettingById,
   markChatTurnFailed,
 } from '../models/chatRepository.js';
 import chatService, {
@@ -412,6 +413,22 @@ router.post('/', authenticate, async (req, res, next) => {
       // Validate required fields before hitting the database
       if (!service_data) {
         return res.status(400).json({ error: 'service_data is required.' });
+      }
+      if (
+        !aiServiceSettingsMutatorSchema.shape.model_type.safeParse(
+          service_data.model_type
+        ).success
+      ) {
+        return res.status(400).json({ error: 'Invalid AI model type.' });
+      }
+      const existing = service_data.id
+        ? await getAiServiceSettingById(service_data.id, req.userId)
+        : null;
+      if (
+        (service_data.model_type ?? existing?.model_type) === 'decision' &&
+        (service_data.service_type ?? existing?.service_type) !== 'openrouter'
+      ) {
+        return res.status(400).json({ error: 'Invalid AI model type.' });
       }
       if (
         !aiServiceSettingsMutatorSchema.shape.reasoning_effort.safeParse(

@@ -1,0 +1,78 @@
+import {
+  liveScaleGrams,
+  liveScaleState,
+  type FoodPhotoEstimateResponse,
+  type FoodPhotoLiveScaleStatus,
+} from '@workspace/shared';
+import { log } from '../config/logging.js';
+import {
+  getCurrentScaleReading,
+  isHaScaleAvailable,
+} from './haScaleService.js';
+
+/** A photo must not wait long for a scale that is not answering. */
+const LIVE_SCALE_TIMEOUT_MS = 2_500;
+
+export interface LiveScaleWeight {
+  status: FoodPhotoLiveScaleStatus;
+  /** Set only when `status` is `used`. */
+  grams?: number;
+}
+
+/**
+ * The kitchen scale's weight for a food photo. Null when no scale is set up,
+ * or when it is limited to administrators and the caller is not one.
+ */
+export async function readLiveScaleWeight(
+  isAdmin: () => Promise<boolean>
+): Promise<LiveScaleWeight | null> {
+  try {
+    if (!isHaScaleAvailable()) return null;
+    if (
+      process.env.SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY === 'true' &&
+      !(await isAdmin())
+    ) {
+      return null;
+    }
+  } catch (error) {
+    log('warn', '[Food photo] The scale settings could not be read.', error);
+    return null;
+  }
+  try {
+    const reading = await getCurrentScaleReading(LIVE_SCALE_TIMEOUT_MS);
+    const state = liveScaleState(reading, Date.now());
+    return state === 'ready'
+      ? { status: 'used', grams: Math.round(liveScaleGrams(reading) * 10) / 10 }
+      : { status: state };
+  } catch (error) {
+    log(
+      'warn',
+      '[Food photo] Live scale reading unavailable; continuing without it.',
+      error
+    );
+    return { status: 'not_connected' };
+  }
+}
+
+/** Says on the estimate which weight it rests on and what the scale did. */
+export function withWeightSource(
+  estimate: FoodPhotoEstimateResponse,
+  weight: {
+    grams?: number;
+    source: 'entered' | 'live_scale';
+    liveScale?: LiveScaleWeight | null;
+  }
+): FoodPhotoEstimateResponse {
+  return {
+    ...estimate,
+    ...(weight.grams !== undefined && weight.grams > 0
+      ? {
+          measured_weight: {
+            grams: Math.round(weight.grams * 10) / 10,
+            source: weight.source,
+          },
+        }
+      : {}),
+    ...(weight.liveScale ? { live_scale_status: weight.liveScale.status } : {}),
+  };
+}

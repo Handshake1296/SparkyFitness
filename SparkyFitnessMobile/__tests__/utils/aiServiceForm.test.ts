@@ -92,6 +92,17 @@ describe('aiServiceDraftProblem', () => {
 });
 
 describe('save and test requests', () => {
+  it('preserves decision models for edits and connection tests', () => {
+    const draft = draftFromService(
+      service({ service_type: 'openrouter', model_type: 'decision' })
+    );
+    expect(aiServiceSaveRequest(draft, 'svc-1').model_type).toBe('decision');
+    expect(aiServiceTestRequest(draft, 'svc-1').model_type).toBe('decision');
+    expect(
+      aiServiceSaveRequest({ ...draft, serviceType: 'openai' }, 'svc-1')
+        .model_type
+    ).toBe('conversation');
+  });
   it('round-trips a saved service without sending the key back', () => {
     const draft = draftFromService(service());
     expect(draft.apiKey).toBe('');

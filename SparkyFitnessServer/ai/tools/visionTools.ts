@@ -10,6 +10,10 @@ import {
 import { log } from '../../config/logging.js';
 import foodPhotoEstimationService from '../../services/foodPhotoEstimationService.js';
 import { estimateFoodPhotoWithRouting } from '../../services/foodPhotoRouterService.js';
+import {
+  readLiveScaleWeight,
+  withWeightSource,
+} from '../../services/liveScaleWeightService.js';
 import mealRepository from '../../models/mealRepository.js';
 import { logSavedMeal } from '../../services/savedMealLogger.js';
 import labelScanService from '../../services/labelScanService.js';
@@ -98,6 +102,15 @@ function renderFoodPhotoEstimate(estimate: FoodPhotoEstimateResponse): string {
   );
   if (estimate.confidence_reason) {
     lines.push(`Confidence notes: ${estimate.confidence_reason}`);
+  }
+  if (estimate.measured_weight?.source === 'live_scale') {
+    lines.push(
+      `Weighed on the kitchen scale: ${estimate.measured_weight.grams} g`
+    );
+  } else if (estimate.live_scale_status === 'not_connected') {
+    lines.push(
+      'The kitchen scale is not connected, so weights are estimated from the photo.'
+    );
   }
   lines.push('');
   lines.push('Items:');
@@ -345,18 +358,32 @@ export function buildVisionTools(
             ? Number(scaleMatch[1]) *
               (getConversionFactor('g', scaleMatch[2]) ?? 1)
             : undefined;
+          const statedGrams =
+            scaleGrams !== undefined && Number.isFinite(scaleGrams)
+              ? scaleGrams
+              : undefined;
+          const actorUserId =
+            imageSource?.actorUserId ?? actorUserIdFor(userId);
+          // As on the photo screen: the kitchen scale is read for the
+          // person's own diary unless the message gave a weight.
+          const liveScale =
+            statedGrams === undefined && actorUserId === userId
+              ? await readLiveScaleWeight(async () =>
+                  Boolean(imageSource?.actorIsAdmin)
+                )
+              : null;
           const result = await estimateFoodPhotoWithRouting({
             images: [{ base64: image.base64, mimeType: image.mimeType }],
             userId,
-            actorUserId: imageSource?.actorUserId ?? actorUserIdFor(userId),
+            actorUserId,
             actorIsAdmin: Boolean(imageSource?.actorIsAdmin),
             barcode,
             description: parsed.data.description,
-            scaleGrams:
-              scaleGrams !== undefined && Number.isFinite(scaleGrams)
-                ? scaleGrams
-                : undefined,
-            weightSlot: parsed.data.total_weight,
+            scaleGrams: statedGrams ?? liveScale?.grams,
+            weightSlot:
+              liveScale?.grams !== undefined
+                ? `${liveScale.grams} g`
+                : parsed.data.total_weight,
           });
           if (!result.success) {
             if (result.code === 'NO_AI_CONFIGURED') {
@@ -367,10 +394,15 @@ export function buildVisionTools(
           // Hand the structured estimate to the turn so it can be persisted
           // and logged verbatim. The model still only sees the markdown, so
           // this changes nothing about what it reads.
-          estimateSink?.set(result.estimate);
+          const estimate = withWeightSource(result.estimate, {
+            grams: statedGrams ?? liveScale?.grams,
+            source: statedGrams === undefined ? 'live_scale' : 'entered',
+            liveScale,
+          });
+          estimateSink?.set(estimate);
           return {
-            text: `🔬 Food Image Analysis Result:\n\n${renderFoodPhotoEstimate(result.estimate)}\n\n[Note: The interactive meal card is now displayed to the user. Summarize the detected meal and finish your response. Do NOT call sparky_analyze_food_image again in this turn.]`,
-            estimate: result.estimate,
+            text: `🔬 Food Image Analysis Result:\n\n${renderFoodPhotoEstimate(estimate)}\n\n[Note: The interactive meal card is now displayed to the user. Summarize the detected meal and finish your response. Do NOT call sparky_analyze_food_image again in this turn.]`,
+            estimate,
             meal_type: parsed.data.meal_type,
             entry_date: parsed.data.entry_date,
           };

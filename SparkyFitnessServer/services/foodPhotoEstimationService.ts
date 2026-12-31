@@ -401,7 +401,7 @@ const COMPONENT_RULES = `  - Give every item 1-3 "search_terms": the queries a n
     ("cream sauce", "fried in butter") or how much was eaten ("only half")
     as facts and apply them to the weights.`;
 
-function resolveLanguageLabel(rawLanguage?: string | null): string {
+export function resolveLanguageLabel(rawLanguage?: string | null): string {
   const trimmed = rawLanguage?.trim();
   if (!trimmed) return 'English';
   const tag = trimmed.replaceAll('_', '-');

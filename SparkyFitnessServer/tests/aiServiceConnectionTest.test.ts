@@ -7,7 +7,10 @@ import chatService from '../services/chatService.js';
 import { createChatModelInstance } from '../services/chatService.js';
 import chatRepository from '../models/chatRepository.js';
 import globalSettingsRepository from '../models/globalSettingsRepository.js';
-import { dispatchAiRequest } from '../ai/providerDispatch.js';
+import {
+  dispatchAiRequest,
+  dispatchOpenRouterDecision,
+} from '../ai/providerDispatch.js';
 import { resolveIsAdmin } from '../utils/adminCheck.js';
 import { PUBLIC_ONLY_AI_NETWORK_POLICY } from '../utils/outboundUrlPolicy.js';
 import { createOpenAI } from '@ai-sdk/openai';
@@ -99,6 +102,37 @@ afterEach(() => {
 describe('POST /chat/ai-service-settings/test — gate #1 (per-user AI config)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('tests decision models with a typed decision and rejects refusals', async () => {
+    mockResolveIsAdmin.mockResolvedValue(true);
+    mockIsUserAiConfigAllowed.mockResolvedValue(true);
+    vi.mocked(dispatchOpenRouterDecision)
+      .mockResolvedValueOnce({
+        ok: true,
+        text: '',
+        json: { answers: { fruit: { type: 'noul', noul: 0.99 } } },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        text: '',
+        json: { answers: { fruit: { type: 'refusal' } } },
+      });
+    const body = {
+      service_type: 'openrouter',
+      model_type: 'decision',
+      model_name: 'cloudflare/clef-2',
+      api_key: 'test-key',
+    };
+    const success = await request(app)
+      .post('/chat/ai-service-settings/test')
+      .send(body);
+    const failure = await request(app)
+      .post('/chat/ai-service-settings/test')
+      .send(body);
+    expect(success.body).toEqual({ ok: true });
+    expect(failure.body).toMatchObject({ ok: false, category: 'parse_error' });
+    expect(mockDispatch).not.toHaveBeenCalled();
   });
 
   it('rejects a non-admin with 403 and never dispatches when per-user AI config is disabled', async () => {

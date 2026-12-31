@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const {
   dispatchAiRequest,
+  dispatchOpenRouterDecision,
   getGateSetting,
   getBackendSetting,
   getTopMeals,
@@ -9,6 +10,7 @@ const {
   getMealById,
 } = vi.hoisted(() => ({
   dispatchAiRequest: vi.fn(),
+  dispatchOpenRouterDecision: vi.fn(),
   getGateSetting: vi.fn(),
   getBackendSetting: vi.fn(),
   getTopMeals: vi.fn(),
@@ -16,7 +18,10 @@ const {
   getMealById: vi.fn(),
 }));
 
-vi.mock('../ai/providerDispatch.js', () => ({ dispatchAiRequest }));
+vi.mock('../ai/providerDispatch.js', () => ({
+  dispatchAiRequest,
+  dispatchOpenRouterDecision,
+}));
 vi.mock('../models/chatRepository.js', () => ({
   default: {
     getGateAiServiceSetting: getGateSetting,
@@ -157,5 +162,150 @@ describe('estimateFromMealTemplate', () => {
     });
 
     await expect(estimateFromMealTemplate(input)).resolves.toBeNull();
+  });
+
+  it('uses the decisions API for a confident unchanged meal', async () => {
+    getBackendSetting.mockResolvedValue({
+      service_type: 'openrouter',
+      model_type: 'decision',
+      model_name: 'cloudflare/clef-2',
+      api_key: 'test-key',
+    });
+    dispatchOpenRouterDecision.mockResolvedValue({
+      ok: true,
+      json: {
+        answers: {
+          meal: {
+            type: 'choice',
+            choice: 'meal_0',
+            probabilities: { meal_0: 0.95, none: 0.05 },
+          },
+          modified: { type: 'noul', noul: 0.02 },
+        },
+      },
+    });
+    expect((await estimateFromMealTemplate(input))?.matched_meal?.meal_id).toBe(
+      mealId
+    );
+    expect(dispatchOpenRouterDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ images: input.images })
+    );
+    expect(dispatchAiRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['half', 0.9, 0.5, 65],
+    ['large', 0.9, 1.5, 195],
+    // An unsure portion answer is read as one serving.
+    ['large', 0.5, 1, 130],
+  ])(
+    'applies a decision portion of %s at probability %d when nothing was weighed',
+    async (choice, probability, factor, calories) => {
+      getBackendSetting.mockResolvedValue({
+        service_type: 'openrouter',
+        model_type: 'decision',
+        model_name: 'cloudflare/clef-2',
+        api_key: 'test-key',
+      });
+      dispatchOpenRouterDecision.mockResolvedValue({
+        ok: true,
+        json: {
+          answers: {
+            meal: {
+              type: 'choice',
+              choice: 'meal_0',
+              probabilities: { meal_0: 0.95, none: 0.05 },
+            },
+            modified: { type: 'noul', noul: 0.02 },
+            portion: {
+              type: 'choice',
+              choice,
+              probabilities: { [choice]: probability },
+            },
+          },
+        },
+      });
+
+      const estimate = await estimateFromMealTemplate(input);
+
+      expect(
+        dispatchOpenRouterDecision.mock.calls[0]?.[0].questions.portion
+      ).toBeDefined();
+      expect(estimate?.matched_meal).toMatchObject({
+        suggested_quantity: factor,
+        portion_factor: factor,
+      });
+      expect(estimate?.totals.calories_kcal).toBe(calories);
+    }
+  );
+
+  it('takes the portion from a conversation model, and the weight instead when there is one', async () => {
+    dispatchAiRequest.mockResolvedValue({
+      ok: true,
+      text: '',
+      json: {
+        meal_id: mealId,
+        confidence: 0.95,
+        has_modification: false,
+        portion: 'half',
+      },
+    });
+
+    const byEye = await estimateFromMealTemplate(input);
+    const weighed = await estimateFromMealTemplate({
+      ...input,
+      scaleGrams: 250,
+    });
+
+    expect(byEye?.matched_meal?.suggested_quantity).toBe(0.5);
+    expect(byEye?.totals.total_grams).toBe(50);
+    expect(weighed?.matched_meal?.suggested_quantity).toBe(2.5);
+    expect(weighed?.matched_meal?.portion_factor).toBeUndefined();
+  });
+
+  it.each([
+    {
+      meal: { type: 'choice', choice: 'none', probabilities: { none: 0.99 } },
+      modified: { type: 'noul', noul: 0 },
+    },
+    {
+      meal: { type: 'choice', choice: 'meal_0' },
+      modified: { type: 'noul', noul: 0 },
+    },
+    {
+      meal: {
+        type: 'choice',
+        choice: 'meal_0',
+        probabilities: { meal_0: 0.95, none: 0.05 },
+      },
+      modified: { type: 'noul', noul: 0.4 },
+    },
+    {
+      meal: {
+        type: 'choice',
+        choice: 'meal_0',
+        probabilities: { meal_0: 1.5 },
+      },
+      modified: { type: 'noul', noul: 0 },
+    },
+    {
+      meal: {
+        type: 'choice',
+        choice: 'meal_0',
+        probabilities: { meal_0: '0.95' },
+      },
+      modified: { type: 'noul', noul: 0 },
+    },
+  ])('falls back on uncertain or invalid decisions', async (answers) => {
+    getBackendSetting.mockResolvedValue({
+      service_type: 'openrouter',
+      model_type: 'decision',
+    });
+    dispatchOpenRouterDecision.mockResolvedValue({
+      ok: true,
+      json: { answers },
+    });
+    await expect(estimateFromMealTemplate(input)).resolves.toBeNull();
+    expect(getMealById).not.toHaveBeenCalled();
   });
 });

@@ -39,6 +39,7 @@ Press **Add New AI Service** and fill the form.
 | --- | --- |
 | Service Name | A label of your choice, such as `My OpenAI Service` |
 | Service Type | See the list below. It sets the models and the fields that follow |
+| Model type | OpenRouter only. **Conversation** for chat and vision models, **Decision** for a Decisions API model such as Clef 2. A decision model can only be picked for saved-meal matching |
 | API Key | The key from the provider. **API Key (Optional)** for Ollama. On edit, leave it blank to keep the saved key |
 | Custom URL | For **OpenAI Compatible**, **Ollama** and **Custom** only |
 | Model | **Select a model**, or tick **Use Custom Model Name** and type one |
@@ -55,10 +56,11 @@ The service types are **OpenAI**, **OpenAI Compatible**, **Anthropic**, **Google
 
 ## Configured Services
 
-Each provider is a row with **Edit Service** and **Delete Service**. Two selects sit above them:
+Each provider is a row with **Edit Service** and **Delete Service**. Four selects sit above them:
 
 - **Chat configuration** picks the provider Sparky chat uses.
 - **Vision configuration** picks the provider that reads a food photo. **Same as Chat configuration** is the default.
+- **Fast vision configuration** picks the provider for photos that were weighed, and **Saved-meal matching configuration** the one that compares a photo with your saved meals. **Automatic** follows the vision provider. An OpenRouter decision model is offered only for saved-meal matching.
 - **Voice model**, in the Voice input card, picks the provider for transcripts.
 
 A note under the heading warns that not every model has been tested with every feature. Test your provider after you add it.

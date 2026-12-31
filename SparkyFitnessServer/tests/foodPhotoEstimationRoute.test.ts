@@ -353,60 +353,100 @@ describe('POST /food-crud/estimate-food-photo', () => {
     expect(res.body).toEqual(sampleEstimate);
   });
 
-  it('uses only a fresh, stable live scale reading when explicitly requested', async () => {
+  const scaleReading = (overrides: Record<string, unknown> = {}) => ({
+    grams: 123.4,
+    volumeMl: null,
+    unit: 'g',
+    stable: true as boolean | null,
+    connected: true,
+    updatedAt: new Date().toISOString(),
+    ...overrides,
+  });
+  const photo = { image: 'aGVsbG8=', mime_type: 'image/jpeg' };
+
+  it('uses a fresh, steady live scale reading without being asked', async () => {
     vi.mocked(isHaScaleAvailable).mockReturnValue(true);
-    vi.mocked(getCurrentScaleReading).mockResolvedValue({
-      grams: 123.4,
-      volumeMl: null,
-      unit: 'g',
-      stable: true,
-      connected: true,
-      updatedAt: new Date().toISOString(),
-    });
-    const res = await request(app).post('/food-crud/estimate-food-photo').send({
-      image: 'aGVsbG8=',
-      mime_type: 'image/jpeg',
-      use_live_scale: true,
-    });
+    vi.mocked(getCurrentScaleReading).mockResolvedValue(scaleReading());
+    const res = await request(app)
+      .post('/food-crud/estimate-food-photo')
+      .send(photo);
 
     expect(res.statusCode).toBe(200);
-    expect(getCurrentScaleReading).toHaveBeenCalledOnce();
     expect(estimateFoodPhotoWithRouting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scaleGrams: 123.4,
-        weightSlot: '123.4 g',
-      })
+      expect.objectContaining({ scaleGrams: 123.4, weightSlot: '123.4 g' })
     );
     expect(res.body.measured_weight).toEqual({
       grams: 123.4,
       source: 'live_scale',
     });
+    expect(res.body.live_scale_status).toBe('used');
   });
 
-  it('does not use an unstable live scale reading', async () => {
+  it.each([
+    ['a settling reading', scaleReading({ stable: false }), 'settling'],
+    [
+      'a weight that last changed over a minute ago',
+      scaleReading({ updatedAt: new Date(Date.now() - 61_000).toISOString() }),
+      'no_weight',
+    ],
+    ['an empty scale', scaleReading({ grams: 0.4 }), 'no_weight'],
+    [
+      'a scale with no reading',
+      scaleReading({ grams: null, connected: false }),
+      'not_connected',
+    ],
+  ])(
+    'estimates by eye and says why for %s',
+    async (_label, reading, status) => {
+      vi.mocked(isHaScaleAvailable).mockReturnValue(true);
+      vi.mocked(getCurrentScaleReading).mockResolvedValue(reading);
+      const res = await request(app)
+        .post('/food-crud/estimate-food-photo')
+        .send(photo);
+
+      expect(res.statusCode).toBe(200);
+      expect(estimateFoodPhotoWithRouting).toHaveBeenCalledWith(
+        expect.objectContaining({ scaleGrams: undefined, weightSlot: '' })
+      );
+      expect(res.body.measured_weight).toBeUndefined();
+      expect(res.body.live_scale_status).toBe(status);
+    }
+  );
+
+  it('reports a scale that cannot be reached as not connected', async () => {
     vi.mocked(isHaScaleAvailable).mockReturnValue(true);
-    vi.mocked(getCurrentScaleReading).mockResolvedValue({
-      grams: 123.4,
-      volumeMl: null,
-      unit: 'g',
-      stable: false,
-      connected: true,
-      updatedAt: new Date().toISOString(),
-    });
-    const res = await request(app).post('/food-crud/estimate-food-photo').send({
-      image: 'aGVsbG8=',
-      mime_type: 'image/jpeg',
-      use_live_scale: true,
-    });
+    vi.mocked(getCurrentScaleReading).mockRejectedValue(new Error('timeout'));
+    const res = await request(app)
+      .post('/food-crud/estimate-food-photo')
+      .send(photo);
 
     expect(res.statusCode).toBe(200);
-    expect(estimateFoodPhotoWithRouting).toHaveBeenCalledWith(
-      expect.objectContaining({
-        scaleGrams: undefined,
-        weightSlot: '',
-      })
-    );
-    expect(res.body.measured_weight).toBeUndefined();
+    expect(res.body.live_scale_status).toBe('not_connected');
+  });
+
+  it('leaves the scale alone when a weight was typed, when asked not to use it, and when it is admin-only', async () => {
+    vi.mocked(isHaScaleAvailable).mockReturnValue(true);
+    vi.mocked(getCurrentScaleReading).mockResolvedValue(scaleReading());
+    const typed = await request(app)
+      .post('/food-crud/estimate-food-photo')
+      .send({ ...photo, total_weight: 450, weight_unit: 'g' });
+    const optedOut = await request(app)
+      .post('/food-crud/estimate-food-photo')
+      .send({ ...photo, use_live_scale: false });
+    vi.stubEnv('SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY', 'true');
+    const notAdmin = await request(app)
+      .post('/food-crud/estimate-food-photo')
+      .send(photo);
+    vi.unstubAllEnvs();
+
+    expect(getCurrentScaleReading).not.toHaveBeenCalled();
+    expect(typed.body.measured_weight).toEqual({
+      grams: 450,
+      source: 'entered',
+    });
+    for (const res of [typed, optedOut, notAdmin]) {
+      expect(res.body.live_scale_status).toBeUndefined();
+    }
   });
 
   it.each([

@@ -4514,11 +4514,13 @@
     "descriptionExamples": "Include oils, butter, cream, sauces, toppings, sides, plate size, how much you ate, or restaurant names.",
     "descriptionPlaceholder": "e.g. large plate, cream sauce, ate half",
     "liveScale": {
-      "title": "Use scale weight",
-      "notConnected": "Scale: no reading",
-      "stable": "Scale: {{grams}} g · steady",
-      "settling": "Scale: {{grams}} g · settling…",
-      "typedWins": "The weight you typed is used instead."
+      "title": "Kitchen scale",
+      "notConnected": "Not connected. Weights will be estimated from the photo.",
+      "stable": "{{grams}} g · steady",
+      "settling": "{{grams}} g · settling…",
+      "noWeight": "Connected. Put the meal on the scale just before the photo to use its weight.",
+      "typedWins": "The weight you typed is used instead.",
+      "willBeUsed": "This weight is used for the estimate."
     },
     "generateEstimate": "Generate estimate",
     "takePhoto": "Take photo",
@@ -6536,7 +6538,9 @@
     },
     "measuredWeight": {
       "liveScale": "Weighed on your scale: {{grams}} g",
-      "entered": "Weight you entered: {{grams}} g"
+      "entered": "Weight you entered: {{grams}} g",
+      "scaleNotConnected": "Scale not connected. Weights are estimated from the photo.",
+      "scaleNoWeight": "No steady scale weight. Weights are estimated from the photo."
     },
     "scaleReference": "Size reference: {{reference}}",
     "confidence": {

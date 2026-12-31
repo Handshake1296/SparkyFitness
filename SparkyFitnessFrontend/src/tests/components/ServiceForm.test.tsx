@@ -51,6 +51,26 @@ describe('ServiceForm — model validation', () => {
     mockToast.mockClear();
   });
 
+  it('only offers the model type selector for OpenRouter', () => {
+    const { rerender } = renderForm(makeFormData({ service_type: 'openai' }));
+    expect(screen.queryByText('settings.aiService.modelType.label')).toBeNull();
+    rerender(
+      <ServiceForm
+        formData={makeFormData({
+          service_type: 'openrouter',
+          model_type: 'decision',
+        })}
+        onFormDataChange={jest.fn()}
+        onSubmit={jest.fn()}
+        onCancel={jest.fn()}
+        translationPrefix="settings.aiService.userSettings"
+      />
+    );
+    expect(
+      screen.getByText('settings.aiService.modelType.label')
+    ).not.toBeNull();
+  });
+
   // Regression: types without preset models (openai_compatible/custom/ollama)
   // point at user-hosted servers with no reliable server-side default, so the
   // form must not save them without an explicit model.

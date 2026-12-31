@@ -157,6 +157,7 @@ export const ServiceForm = ({
             onValueChange={(value) =>
               onFormDataChange({
                 service_type: value,
+                model_type: 'conversation',
                 model_name: '',
                 custom_model_name: '',
                 // Types without preset models (openai_compatible/custom/ollama)
@@ -191,6 +192,38 @@ export const ServiceForm = ({
           </Select>
         </div>
       </div>
+
+      {formData.service_type === 'openrouter' && (
+        <div>
+          <Label htmlFor="model_type">
+            {t('settings.aiService.modelType.label', 'Model type')}
+          </Label>
+          <Select
+            value={formData.model_type ?? 'conversation'}
+            onValueChange={(value: 'conversation' | 'decision') =>
+              onFormDataChange({ model_type: value })
+            }
+          >
+            <SelectTrigger id="model_type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="conversation">
+                {t('settings.aiService.modelType.conversation', 'Conversation')}
+              </SelectItem>
+              <SelectItem value="decision">
+                {t('settings.aiService.modelType.decision', 'Decision')}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground mt-1">
+            {t(
+              'settings.aiService.modelType.description',
+              'Decision models are used for saved-meal matching, not chat or vision estimates.'
+            )}
+          </p>
+        </div>
+      )}
 
       <div>
         <Label htmlFor="api_key">

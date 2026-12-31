@@ -71,15 +71,21 @@ AI transcription requires an updated client and server, with the database migrat
 
 ### Food photo estimates
 
-A readable barcode is looked up first and does not use an AI model. If no product is found and you have saved meals, Sparky checks whether the photo matches one of them. A match is only a suggestion, and it is not logged until you confirm it.
+A readable barcode is looked up first and does not use an AI model. After that a photo takes one of three routes. Every result is a suggestion: review the foods and amounts before logging.
 
-When there is no saved-meal match, Sparky estimates the photo with the vision service. If the request includes a measured weight, the fast vision service can split that weight across matched foods. If a food cannot be matched reliably or the fast estimate fails, Sparky falls back to the regular vision service. These estimates can still be wrong, so review the foods and amounts before logging.
+| Route          | When                                         | What happens                                                                                                                                                                                        |
+| -------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Saved meal** | Always first, when you have saved meals      | The photo is compared with up to 30 of your most used and most recent saved meals. With a weight, the portion follows the weight. Without one, Sparky suggests half, one or one and a half servings |
+| **With scale** | No saved meal matched and there is a weight  | The fast vision service names the foods and how they were prepared, and gives search terms for your food databases. The weight comes from the scale and is split across the foods                   |
+| **Estimated**  | No saved meal matched and there is no weight | The vision service lists each component with an estimated weight and looks each one up                                                                                                              |
+
+**With scale** needs every food to be found in your databases with usable nutrition, and a model that is sure of what it sees. Otherwise the regular vision service estimates the photo and is told the weight.
 
 **Without a scale.** Sparky first names a size reference in the photo, such as the plate or a fork, and then lists each component with its own weight. Components you cannot see, such as frying oil or a cream sauce, are marked **Not visible in the photo · estimated**. Each component is looked up in your food databases, and a good match fills in its nutrition, so you correct one weight instead of the whole meal. A short note in **Description**, such as "large plate, cream sauce, ate half", makes the estimate much closer.
 
 **Choosing models.** Sparky picks the models on its own: weighed photos and saved-meal matching use your vision service unless you choose otherwise. On the website, **AI Service Settings** has **Fast vision configuration** and **Saved-meal matching configuration** for a different model; **Automatic** uses the same model as fast vision.
 
-**Scale weight in the app.** When the server has a Home Assistant scale, the photo screen shows its live weight. A steady reading is sent with the photo unless you turn off **Use scale weight** or type a weight yourself. The review screen says which weight was used. See [Home Assistant](/features/home-assistant#using-a-connected-scale).
+**Scale weight.** When the server has a Home Assistant scale, every photo for your own diary is weighed on it, unless you type a weight. The photo screen in the app shows the live weight, or **Not connected** when the server cannot reach the scale; the review screen and the chat card say which weight was used. See [Home Assistant](/features/home-assistant#using-a-connected-scale).
 
 ## Food Preferences and Saved Tasks
 

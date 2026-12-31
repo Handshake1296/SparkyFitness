@@ -48,6 +48,7 @@ const { Agent, EnvHttpProxyAgent } = undici;
 
 export interface ProviderConfig {
   service_type: string;
+  model_type?: 'conversation' | 'decision';
   api_key?: string;
   model_name?: string;
   custom_url?: string;
@@ -1591,21 +1592,94 @@ export function extractJsonCandidate(text: string): unknown {
   throw new Error('No JSON structure found');
 }
 
-/**
- * Dispatch a single request to a user-configured AI provider and return a
- * normalized result. Attempts any `service_type` it has a builder for and
- * fails gracefully — no provider allow-list. Final domain validation (Zod)
- * stays with the caller.
- */
+export async function dispatchOpenRouterDecision(input: {
+  provider: ProviderConfig;
+  state: string;
+  images?: DispatchImage[];
+  questions: Record<
+    string,
+    {
+      type: 'choice' | 'noul';
+      instructions: string;
+      criteria?: Record<string, string>;
+    }
+  >;
+  timeoutMs: number;
+}): Promise<DispatchResult> {
+  if (
+    input.provider.service_type !== 'openrouter' ||
+    !input.provider.model_name
+  ) {
+    return {
+      ok: false,
+      category: 'unsupported_provider',
+      detail: 'An OpenRouter decision model must be selected.',
+    };
+  }
+  if (!input.provider.api_key) {
+    return {
+      ok: false,
+      category: 'api_key_missing',
+      detail: 'API key missing for OpenRouter.',
+    };
+  }
+  const images = await normalizeImagesForDispatch(
+    input.images ?? [],
+    resolveMaxImageDimension('openai')
+  );
+  if (images.some((image) => HEIC_MIME_TYPES.has(image.mimeType))) {
+    return {
+      ok: false,
+      category: 'unsupported_media',
+      detail: 'The image could not be converted to a supported format.',
+    };
+  }
+  const outcome = await performFetch(
+    {
+      url: 'https://openrouter.ai/api/v1/decisions',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${input.provider.api_key}`,
+        'HTTP-Referer': 'https://sparky-fitness.com',
+        'X-Title': 'Sparky Fitness',
+      },
+      body: {
+        model: input.provider.model_name,
+        state: images.length
+          ? [
+              input.state,
+              ...images.map((image) => ({
+                type: 'image_url',
+                image_url: {
+                  url: `data:${image.mimeType};base64,${image.base64}`,
+                },
+              })),
+            ]
+          : input.state,
+        questions: input.questions,
+      },
+    },
+    input.timeoutMs
+  );
+  if ('error' in outcome) return outcome.error;
+  return { ok: true, text: '', json: outcome.data };
+}
+
 export async function dispatchAiRequest(
   req: DispatchRequest
 ): Promise<DispatchResult> {
   const { provider, prompt, jsonSchema, schemaName, parseJson } = req;
+  if (provider.model_type === 'decision') {
+    return {
+      ok: false,
+      category: 'unsupported_provider',
+      detail: 'Decision models require a Decisions API request.',
+    };
+  }
   const serviceType = provider.service_type;
   const networkPolicy = requiresUserSuppliedAiUrl(serviceType)
     ? (req.networkPolicy ?? PUBLIC_ONLY_AI_NETWORK_POLICY)
     : undefined;
-
   const family = providerFamily(serviceType);
   if (!family) {
     return {

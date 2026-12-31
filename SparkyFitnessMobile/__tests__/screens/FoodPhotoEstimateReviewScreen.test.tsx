@@ -172,6 +172,17 @@ describe('FoodPhotoEstimateReviewScreen', () => {
     );
   });
 
+  it('says when the scale was not connected for the photo', () => {
+    const estimate = buildEstimate();
+    Object.assign(estimate, { live_scale_status: 'not_connected' });
+    const screen = renderScreen(estimate);
+    expect(
+      screen.getByTestId('estimate-scale-not-connected')
+    ).toHaveTextContent(
+      'Scale not connected. Weights are estimated from the photo.'
+    );
+  });
+
   it('shows none of them for an estimate without them', () => {
     const screen = renderScreen(buildEstimate());
     expect(screen.queryByTestId('estimate-measured-weight')).toBeNull();

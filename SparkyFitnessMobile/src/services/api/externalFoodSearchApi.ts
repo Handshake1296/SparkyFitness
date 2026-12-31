@@ -778,9 +778,6 @@ export interface EstimateFoodPhotoInput {
   weightUnit?: 'g' | 'oz';
   /** ARKit table-plane size, when the photo was captured with AR scale. */
   scaleContext?: FoodPhotoScaleContext;
-  /** Ask the server to weigh the meal on its Home Assistant scale. A typed
-   * total weight wins; the server uses only a fresh, stable reading. */
-  useLiveScale?: boolean;
   signal?: AbortSignal;
 }
 
@@ -853,13 +850,6 @@ export async function estimateFoodPhoto(
   }
   if (input.totalWeight !== undefined) body.total_weight = input.totalWeight;
   if (input.weightUnit !== undefined) body.weight_unit = input.weightUnit;
-  if (
-    images.length > 0 &&
-    input.useLiveScale === true &&
-    input.totalWeight === undefined
-  ) {
-    body.use_live_scale = true;
-  }
   if (images.length > 0 && input.scaleContext !== undefined) {
     body.scaleContext = {
       frameWidthCm: input.scaleContext.frameWidthCm,

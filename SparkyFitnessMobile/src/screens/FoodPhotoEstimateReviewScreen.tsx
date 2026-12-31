@@ -628,6 +628,26 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
                 grams: Math.round(estimate.measured_weight.grams),
               })}
         </Text>
+      ) : estimate.live_scale_status === 'not_connected' ? (
+        <Text
+          className="mb-2 text-text-warning text-sm"
+          testID="estimate-scale-not-connected"
+        >
+          {t('foodPhotoEstimate.measuredWeight.scaleNotConnected', {
+            defaultValue:
+              'Scale not connected. Weights are estimated from the photo.',
+          })}
+        </Text>
+      ) : estimate.live_scale_status ? (
+        <Text
+          className="mb-2 text-text-secondary text-sm"
+          testID="estimate-scale-no-weight"
+        >
+          {t('foodPhotoEstimate.measuredWeight.scaleNoWeight', {
+            defaultValue:
+              'No steady scale weight. Weights are estimated from the photo.',
+          })}
+        </Text>
       ) : null}
       <TouchableOpacity
         activeOpacity={0.7}

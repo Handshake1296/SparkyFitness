@@ -582,6 +582,33 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
 
       {isExpanded && (
         <div className="p-4 space-y-4">
+          {estimate.measured_weight ? (
+            <p className="text-xs text-muted-foreground">
+              {estimate.measured_weight.source === 'live_scale'
+                ? t('foodPhoto.measuredWeight.liveScale', {
+                    defaultValue: 'Weighed on your scale: {{grams}} g',
+                    grams: Math.round(estimate.measured_weight.grams),
+                  })
+                : t('foodPhoto.measuredWeight.entered', {
+                    defaultValue: 'Weight you entered: {{grams}} g',
+                    grams: Math.round(estimate.measured_weight.grams),
+                  })}
+            </p>
+          ) : estimate.live_scale_status === 'not_connected' ? (
+            <p className="text-xs text-amber-600 dark:text-amber-400">
+              {t('foodPhoto.measuredWeight.scaleNotConnected', {
+                defaultValue:
+                  'Scale not connected. Weights are estimated from the photo.',
+              })}
+            </p>
+          ) : estimate.live_scale_status ? (
+            <p className="text-xs text-muted-foreground">
+              {t('foodPhoto.measuredWeight.scaleNoWeight', {
+                defaultValue:
+                  'No steady scale weight. Weights are estimated from the photo.',
+              })}
+            </p>
+          ) : null}
           {/* Meal Title Input, Day & Slot Picker */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2 space-y-1">

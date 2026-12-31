@@ -14,8 +14,10 @@ import {
   type ProviderConfig,
 } from '../ai/providerDispatch.js';
 import chatRepository from '../models/chatRepository.js';
+import preferenceRepository from '../models/preferenceRepository.js';
 import { resolveAiNetworkPolicy } from '../utils/outboundUrlPolicy.js';
 import foodPhotoEstimationService, {
+  resolveLanguageLabel,
   type EstimateFoodPhotoNutritionResult,
 } from './foodPhotoEstimationService.js';
 import { attachFoodMatches } from './foodPhotoMatchService.js';
@@ -29,6 +31,7 @@ interface FastRouteItem {
   name: string;
   canonical_name: string;
   preparation: string;
+  search_terms: string[];
   portion_description: string;
   share_percent: number;
 }
@@ -60,7 +63,8 @@ function parseFastPayload(value: unknown): FastRoutePayload | null {
   if (!isRecord(value) || !Array.isArray(value.items)) return null;
   if (
     typeof value.meal_summary !== 'string' ||
-    !['high', 'medium', 'low'].includes(String(value.overall_confidence)) ||
+    // A plate the model is unsure about goes to the full estimate instead.
+    !['high', 'medium'].includes(String(value.overall_confidence)) ||
     typeof value.confidence_reason !== 'string' ||
     value.items.length < 1 ||
     value.items.length > 4
@@ -86,6 +90,13 @@ function parseFastPayload(value: unknown): FastRoutePayload | null {
       name: rawItem.name.trim(),
       canonical_name: rawItem.canonical_name.trim(),
       preparation: rawItem.preparation.trim(),
+      search_terms: Array.isArray(rawItem.search_terms)
+        ? rawItem.search_terms
+            .filter((term): term is string => typeof term === 'string')
+            .map((term) => term.trim())
+            .filter(Boolean)
+            .slice(0, 3)
+        : [],
       portion_description: rawItem.portion_description.trim(),
       share_percent: rawItem.share_percent,
     });
@@ -142,6 +153,14 @@ async function estimateFastWithScale(
       input.actorUserId
     );
     if (!setting) return null;
+    // The food database is searched in the person's language.
+    const languageLabel = resolveLanguageLabel(
+      (
+        await preferenceRepository
+          .getUserPreferences(input.userId)
+          .catch(() => null)
+      )?.language
+    );
     const provider: ProviderConfig = {
       service_type: setting.service_type,
       request_timeout_seconds: setting.request_timeout_seconds ?? undefined,
@@ -153,8 +172,10 @@ async function estimateFastWithScale(
       provider,
       networkPolicy: await resolveAiNetworkPolicy(setting, input.actorIsAdmin),
       prompt: [
-        'Identify at most four distinct ingredients in the attached meal photo.',
-        'Return only the ingredient names and each ingredient’s relative share of the total edible weight.',
+        'Identify at most four distinct ingredients in the attached meal photo, and how each was prepared (raw, boiled, fried, baked).',
+        'Do not estimate weights or nutrition: the meal was weighed on a scale. Return each ingredient’s relative share of the total edible weight.',
+        'Give every ingredient 1-3 "search_terms": the queries a nutrient table would file this food under, in the state it was eaten ("rice cooked", not "rice"), most specific first. "canonical_name" is the generic food noun without preparation words.',
+        `Write "meal_summary", "name", "canonical_name", "preparation", "portion_description" and "search_terms" in ${languageLabel}.`,
         'Shares must be positive percentages from 0 to 100. They do not need to sum to 100.',
         'If the plate is too ambiguous to divide reliably, do not guess; return a low-confidence response that will be rejected.',
         `User description: ${JSON.stringify(input.description ?? '')}`,
@@ -181,6 +202,7 @@ async function estimateFastWithScale(
         estimated_grams: grams[index]!,
         portion_description: item.portion_description,
         preparation: item.preparation,
+        search_terms: item.search_terms,
         calories_kcal: 0,
         protein_g: 0,
         carbs_g: 0,

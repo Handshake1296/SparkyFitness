@@ -33,6 +33,7 @@ export const createAiServiceSettingsRequestSchema =
       model_name: true,
       service_name: true,
       service_type: true,
+      model_type: true,
       supports_audio_input: true,
       system_prompt: true,
     })
@@ -53,6 +54,7 @@ export const updateAiServiceSettingsRequestSchema =
       model_name: true,
       service_name: true,
       service_type: true,
+      model_type: true,
       supports_audio_input: true,
       system_prompt: true,
     })
@@ -71,6 +73,7 @@ export const testAiServiceConnectionRequestSchema = z.object({
   api_key: z.string().optional(),
   custom_url: z.string().optional(),
   model_name: z.string().optional(),
+  model_type: z.enum(['conversation', 'decision']).optional(),
 });
 
 export const testAiServiceConnectionResponseSchema = z.object({

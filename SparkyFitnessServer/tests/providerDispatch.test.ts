@@ -1,6 +1,7 @@
 import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   dispatchAiRequest,
+  dispatchOpenRouterDecision,
   toStrictJsonSchema,
   type DispatchRequest,
   type JsonSchemaNode,
@@ -85,6 +86,36 @@ const SCHEMA: JsonSchemaNode = {
 const SAMPLE = { answer: 'hello', nested: { x: 1 } };
 const SCHEMA_NAME = 'my_schema';
 const IMG = { base64: 'aW1nMQ==', mimeType: 'image/jpeg' };
+
+it('sends OpenRouter decision questions and images to the decisions endpoint', async () => {
+  const fetchMock = mockFetch({
+    answers: { fruit: { type: 'noul', noul: 0.99 } },
+  });
+  const result = await dispatchOpenRouterDecision({
+    provider: {
+      service_type: 'openrouter',
+      api_key: 'test-key',
+      model_name: 'cloudflare/clef-2',
+    },
+    state: 'A green apple.',
+    images: [IMG],
+    questions: { fruit: { type: 'noul', instructions: 'Is this a fruit?' } },
+    timeoutMs: 10000,
+  });
+  expect(result.ok).toBe(true);
+  expect(fetchMock.mock.calls[0][0]).toBe(
+    'https://openrouter.ai/api/v1/decisions'
+  );
+  const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+  expect(body.state).toEqual([
+    'A green apple.',
+    {
+      type: 'image_url',
+      image_url: { url: 'data:image/jpeg;base64,aW1nMQ==' },
+    },
+  ]);
+  expect(body.questions.fruit.type).toBe('noul');
+});
 
 function makeProvider(overrides: Partial<ProviderConfig> = {}): ProviderConfig {
   return {

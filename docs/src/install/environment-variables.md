@@ -154,7 +154,7 @@ Connect a scale entity from your Home Assistant instance to the web food quantit
 - **`SPARKY_FITNESS_HA_TOKEN`**: Home Assistant long-lived access token. Keep it private. You can instead set **`SPARKY_FITNESS_HA_TOKEN_FILE`** to the path of a mounted secret file; the server loads it at startup.
 - **`SPARKY_FITNESS_HA_SCALE_ENTITY_ID`**: The scale's measurement sensor entity ID.
 - **`SPARKY_FITNESS_HA_SCALE_STABLE_ENTITY_ID`**: Optional binary sensor entity ID that reports a stable reading. If omitted, the reading has no stability state.
-- **`SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY`**: Set to `true` to restrict scale status, current readings, and live streams to administrators. Defaults to `false`; consider enabling it on multi-user servers.
+- **`SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY`**: Set to `true` to restrict scale status, current readings, live streams, and the weighing of food photos to administrators. Defaults to `false`. Enable it on multi-user servers: every food photo is weighed on the scale, so one person's weight could otherwise land in another person's estimate.
 
 The server connects to Home Assistant's WebSocket API and relays only the configured scale entities. The scale API is available only to the signed-in account, not while acting as a family member or from the demo account. For Docker Compose, these variables are passed through by both production and development compose files. For Helm, enable `config.homeAssistantScale` and provide the token with an existing Kubernetes Secret.
 

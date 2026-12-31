@@ -318,6 +318,36 @@ describe('chatRepository.getActiveVisionAiServiceSetting', () => {
     expect(mockClient.query).toHaveBeenCalledTimes(2);
   });
 
+  it('releases each checkout before requesting the next under a one-client pool', async () => {
+    let checkedOut = false;
+    vi.mocked(getClient).mockImplementation(async () => {
+      if (checkedOut) throw new Error('Pool exhausted');
+      checkedOut = true;
+      return {
+        query: mockClient.query,
+        release: () => {
+          checkedOut = false;
+        },
+      } as unknown as PoolClient;
+    });
+    mockClient.query
+      .mockResolvedValueOnce({
+        rows: [
+          { active_ai_service_id: null, active_vision_ai_service_id: null },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [{ active_ai_service_id: null }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [globalTextRow()] })
+      .mockResolvedValueOnce({
+        rows: [{ default_vision_ai_service_id: null }],
+      });
+    const result =
+      await chatRepository.getActiveVisionAiServiceSetting('user-1');
+    expect(result.id).toBe('global-text-1');
+    expect(checkedOut).toBe(false);
+  });
+
   it('keeps the explicit text service and never applies the global vision default', async () => {
     mockClient.query
       // outer read: explicit text pointer, no vision override

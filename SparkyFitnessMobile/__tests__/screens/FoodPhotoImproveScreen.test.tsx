@@ -8,6 +8,7 @@ import * as ImagePicker from 'expo-image-picker';
 import FoodPhotoImproveScreen from '../../src/screens/FoodPhotoImproveScreen';
 import type { ActionSheetRef as MockActionSheetRef } from '../../src/components/ActionSheet';
 import { useEstimateFoodPhoto } from '../../src/hooks/useEstimateFoodPhoto';
+import type { LiveScaleInfo } from '../../src/hooks/useLiveScale';
 import i18n, { initializeI18n } from '../../src/localization/i18n';
 import { catalogText } from '../helpers/catalogText';
 
@@ -38,20 +39,12 @@ jest.mock('../../src/hooks/useEstimateFoodPhoto', () => ({
   useEstimateFoodPhoto: jest.fn(),
 }));
 
-const noScale = {
+const noScale: LiveScaleInfo = {
   available: false,
-  connected: false,
+  state: 'not_connected',
   grams: null,
-  stable: null,
-  usable: false,
 };
-let mockLiveScale: {
-  available: boolean;
-  connected: boolean;
-  grams: number | null;
-  stable: boolean | null;
-  usable: boolean;
-} = noScale;
+let mockLiveScale: LiveScaleInfo = noScale;
 jest.mock('../../src/hooks/useLiveScale', () => ({
   useLiveScale: () => mockLiveScale,
 }));
@@ -260,54 +253,50 @@ describe('FoodPhotoImproveScreen', () => {
   });
 
   describe('live scale', () => {
-    const steady = {
+    const steady: LiveScaleInfo = {
       available: true,
-      connected: true,
+      state: 'ready',
       grams: 312.4,
-      stable: true,
-      usable: true,
     };
 
-    it('hides the scale row when the server has no scale', async () => {
+    it('hides the scale row when the server has no scale', () => {
       const screen = renderScreen();
       expect(screen.queryByTestId('live-scale-reading')).toBeNull();
-      fireEvent.press(screen.getByText('Generate estimate'));
-      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
-      expect(mockMutate.mock.calls[0][0].useLiveScale).toBe(false);
     });
 
-    it('shows the live weight and asks the server to use it', async () => {
+    it('shows the weight the server will use, with no switch to turn it off', () => {
       mockLiveScale = steady;
       const screen = renderScreen();
       expect(screen.getByTestId('live-scale-reading')).toHaveTextContent(
-        'Scale: 312 g · steady'
+        '312 g · steady'
       );
-      fireEvent.press(screen.getByText('Generate estimate'));
-      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
-      expect(mockMutate.mock.calls[0][0]).toEqual(
-        expect.objectContaining({ useLiveScale: true, totalWeight: undefined })
-      );
+      expect(
+        screen.getByText('This weight is used for the estimate.')
+      ).toBeTruthy();
+      expect(screen.queryByRole('switch')).toBeNull();
     });
 
-    it('says the scale is settling while the reading moves', () => {
-      mockLiveScale = { ...steady, stable: false, usable: false };
+    it.each([
+      ['settling', '312 g · settling…'],
+      [
+        'no_weight',
+        'Connected. Put the meal on the scale just before the photo to use its weight.',
+      ],
+      [
+        'not_connected',
+        'Not connected. Weights will be estimated from the photo.',
+      ],
+    ] as const)('says when the scale is %s', (state, text) => {
+      mockLiveScale = {
+        ...steady,
+        state,
+        grams: state === 'not_connected' ? null : 312.4,
+      };
       const screen = renderScreen();
-      expect(screen.getByTestId('live-scale-reading')).toHaveTextContent(
-        'Scale: 312 g · settling…'
-      );
-    });
-
-    it('does not use the scale once it is switched off', async () => {
-      mockLiveScale = steady;
-      const screen = renderScreen();
-      fireEvent(
-        screen.getByLabelText('Use scale weight'),
-        'valueChange',
-        false
-      );
-      fireEvent.press(screen.getByText('Generate estimate'));
-      await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
-      expect(mockMutate.mock.calls[0][0].useLiveScale).toBe(false);
+      expect(screen.getByTestId('live-scale-reading')).toHaveTextContent(text);
+      expect(
+        screen.queryByText('This weight is used for the estimate.')
+      ).toBeNull();
     });
 
     it('a typed weight wins over the scale', async () => {
@@ -320,7 +309,7 @@ describe('FoodPhotoImproveScreen', () => {
       fireEvent.press(screen.getByText('Generate estimate'));
       await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
       expect(mockMutate.mock.calls[0][0]).toEqual(
-        expect.objectContaining({ useLiveScale: false, totalWeight: 250 })
+        expect.objectContaining({ totalWeight: 250 })
       );
     });
   });

@@ -16,6 +16,7 @@ One AI service that every account can use, paid by the server. A person without 
 | Allow Private Network Endpoints | Lets people point a service of their own at a private address, such as a local Ollama or vLLM. A global service can always use one |
 | Global vision AI service | The service used to read a meal photo |
 | Add New Global AI Service | The form for another service, with **Test Connection** |
+| Model type | In the form, for OpenRouter only. **Decision** is for a Decisions API model used for saved-meal matching; it cannot be the global vision service |
 | Pencil on a row | Edit the address, model or key |
 | Trash on a row | Delete the service. People who used it fall back to their own or to no AI |
 | Badge **Global** | The row is available to every account |

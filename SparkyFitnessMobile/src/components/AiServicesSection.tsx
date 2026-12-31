@@ -64,9 +64,11 @@ const AiServicesSection: React.FC<AiServicesSectionProps> = ({
   const setActive = useSetActiveAiService();
   const saveService = useSaveAiService();
 
-  const enabled = enabledAiServices(services);
+  const enabled = enabledAiServices(services).filter(
+    (service) => service.model_type !== 'decision'
+  );
   const activeId = resolveActiveAiServiceId(
-    services,
+    services.filter((service) => service.model_type !== 'decision'),
     preferences?.active_ai_service_id,
     serverActive?.id
   );

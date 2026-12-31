@@ -138,7 +138,9 @@ const GlobalAISettings = () => {
   // Active global services are the only ones the server will resolve as a
   // vision default (it requires is_active AND is_public), so the dropdown lists
   // those. A stale pointer (service deactivated/deleted) falls back to "None".
-  const activeGlobalServices = services.filter((s) => s.is_active);
+  const activeGlobalServices = services.filter(
+    (s) => s.is_active && s.model_type !== 'decision'
+  );
   const visionDefaultId =
     activeGlobalServices.find(
       (s) => s.id === globalSettings?.default_vision_ai_service_id
@@ -270,6 +272,7 @@ const GlobalAISettings = () => {
     setEditData({
       service_name: service.service_name,
       service_type: service.service_type,
+      model_type: service.model_type,
       api_key: '',
       custom_url: service.custom_url,
       system_prompt: service.system_prompt || '',
@@ -436,6 +439,7 @@ const GlobalAISettings = () => {
                 onTestConnection={(model) =>
                   testConnection({
                     service_type: newService.service_type,
+                    model_type: newService.model_type,
                     api_key: newService.api_key,
                     custom_url: newService.custom_url ?? undefined,
                     model_name: model,
@@ -467,6 +471,7 @@ const GlobalAISettings = () => {
                 id: serviceId,
                 service_type:
                   editData.service_type || original?.service_type || '',
+                model_type: editData.model_type,
                 api_key: editData.api_key,
                 custom_url: editData.custom_url ?? undefined,
                 model_name: model,

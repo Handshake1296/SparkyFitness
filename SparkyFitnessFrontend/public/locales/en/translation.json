@@ -2874,6 +2874,12 @@
     "aiService": {
       "title": "AI Service",
       "description": "Manage settings for AI-powered features",
+      "modelType": {
+        "label": "Model type",
+        "conversation": "Conversation",
+        "decision": "Decision",
+        "description": "Decision models are used for saved-meal matching, not chat or vision estimates."
+      },
       "invalidKeyLengthWarning": "If you encounter an \"Invalid key length\" error, ensure your encryption key in the server's env variables are 64 hex.",
       "globalSettings": {
         "title": "Global AI Service Settings",
@@ -9768,6 +9774,12 @@
     "mealEstimateTitle": "Meal Estimate",
     "savedMealMatched": "Matched saved meal: {{name}}",
     "savedMealPortion": "Suggested portion: {{quantity}} {{unit}}",
+    "measuredWeight": {
+      "liveScale": "Weighed on your scale: {{grams}} g",
+      "entered": "Weight you entered: {{grams}} g",
+      "scaleNotConnected": "Scale not connected. Weights are estimated from the photo.",
+      "scaleNoWeight": "No steady scale weight. Weights are estimated from the photo."
+    },
     "route": {
       "barcode": "Barcode",
       "template": "Saved meal",

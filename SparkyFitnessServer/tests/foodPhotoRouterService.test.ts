@@ -34,6 +34,12 @@ vi.mock('../services/mealTemplateGateService.js', () => ({
 }));
 vi.mock('../services/foodPhotoEstimationService.js', () => ({
   default: { estimateFoodPhotoNutrition: estimateStrong },
+  resolveLanguageLabel: () => 'German (de)',
+}));
+vi.mock('../models/preferenceRepository.js', () => ({
+  default: {
+    getUserPreferences: vi.fn().mockResolvedValue({ language: 'de' }),
+  },
 }));
 vi.mock('../utils/outboundUrlPolicy.js', () => ({
   resolveAiNetworkPolicy: vi.fn().mockResolvedValue({}),
@@ -84,6 +90,7 @@ describe('food photo router', () => {
             name: 'Rice',
             canonical_name: 'rice',
             preparation: 'cooked',
+            search_terms: ['Reis gekocht'],
             portion_description: 'half the bowl',
             share_percent: 50,
           },
@@ -91,6 +98,7 @@ describe('food photo router', () => {
             name: 'Chicken',
             canonical_name: 'chicken',
             preparation: 'grilled',
+            search_terms: ['Hähnchenbrust gegrillt'],
             portion_description: 'half the bowl',
             share_percent: 50,
           },
@@ -182,6 +190,26 @@ describe('food photo router', () => {
     ]);
     expect(result.estimate.items[0]?.calories_kcal).toBe(100);
     expect(result.estimate.totals.total_grams).toBe(300);
+    // The model's database queries reach the matcher.
+    expect(attachFoodMatches.mock.calls[0]?.[1].items[0].search_terms).toEqual([
+      'Reis gekocht',
+    ]);
+    expect(dispatchAiRequest.mock.calls[0]?.[0].prompt).toContain(
+      'German (de)'
+    );
+  });
+
+  it('leaves a plate the fast model is unsure about to the strong estimator', async () => {
+    const fast = await dispatchAiRequest();
+    dispatchAiRequest.mockResolvedValue({
+      ...fast,
+      json: { ...fast.json, overall_confidence: 'low' },
+    });
+
+    const result = await estimateFoodPhotoWithRouting(input);
+
+    expect(attachFoodMatches).not.toHaveBeenCalled();
+    expect(result.success && result.estimate.route).toBe('strong_estimate');
   });
 
   it('falls back to the strong estimator if any fast-route ingredient is unmatched', async () => {

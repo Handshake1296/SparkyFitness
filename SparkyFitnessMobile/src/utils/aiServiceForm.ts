@@ -25,6 +25,7 @@ export type ChatToolProfile = 'full' | 'core';
 export interface AiServiceDraft {
   name: string;
   serviceType: string;
+  modelType?: 'conversation' | 'decision';
   apiKey: string;
   customUrl: string;
   /** The picked suggestion, or what was typed when `customModel` is on. */
@@ -61,6 +62,7 @@ export function draftFromService(
   return {
     name: service.service_name,
     serviceType: service.service_type,
+    modelType: service.model_type,
     apiKey: '',
     customUrl: service.custom_url ?? '',
     modelName,
@@ -124,9 +126,16 @@ export function aiServiceSaveRequest(
   | CreateAiServiceSettingsRequest
   | (UpdateAiServiceSettingsRequest & { id: string }) {
   const fields = aiServiceFormFields(draft);
+  const modelType: 'conversation' | 'decision' | undefined =
+    draft.serviceType === 'openrouter'
+      ? draft.modelType
+      : draft.modelType === 'decision'
+        ? 'conversation'
+        : undefined;
   const body = {
     service_name: draft.name.trim(),
     service_type: draft.serviceType,
+    model_type: modelType,
     // Blank on an edit keeps the stored key.
     api_key: trimmedOrUndefined(draft.apiKey),
     custom_url: fields.needsCustomUrl ? draft.customUrl.trim() : null,
@@ -151,6 +160,12 @@ export function aiServiceTestRequest(
   return {
     ...(id ? { id } : {}),
     service_type: draft.serviceType,
+    model_type:
+      draft.serviceType === 'openrouter'
+        ? draft.modelType
+        : draft.modelType === 'decision'
+          ? 'conversation'
+          : undefined,
     api_key: trimmedOrUndefined(draft.apiKey),
     custom_url: fields.needsCustomUrl
       ? trimmedOrUndefined(draft.customUrl)

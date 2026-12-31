@@ -771,6 +771,7 @@ router.post('/ai-service-settings/global', async (req, res, next) => {
     const {
       service_name,
       service_type,
+      model_type,
       api_key,
       custom_url,
       system_prompt,
@@ -785,6 +786,16 @@ router.post('/ai-service-settings/global', async (req, res, next) => {
       return res
         .status(400)
         .json({ error: 'service_name and service_type are required.' });
+    }
+    if (
+      model_type !== undefined &&
+      model_type !== 'conversation' &&
+      model_type !== 'decision'
+    ) {
+      return res.status(400).json({ error: 'Invalid AI model type.' });
+    }
+    if (model_type === 'decision' && service_type !== 'openrouter') {
+      return res.status(400).json({ error: 'Invalid AI model type.' });
     }
     if (requiresApiKey(service_type) && !api_key) {
       return res
@@ -814,6 +825,7 @@ router.post('/ai-service-settings/global', async (req, res, next) => {
     const settingData = {
       service_name,
       service_type,
+      model_type: model_type ?? 'conversation',
       api_key,
       custom_url: custom_url || null,
       system_prompt: system_prompt || null,
@@ -904,6 +916,7 @@ router.put('/ai-service-settings/global/:id', async (req, res, next) => {
     const {
       service_name,
       service_type,
+      model_type,
       api_key,
       custom_url,
       system_prompt,
@@ -925,6 +938,19 @@ router.put('/ai-service-settings/global/:id', async (req, res, next) => {
       return res
         .status(400)
         .json({ error: 'service_name and service_type are required.' });
+    }
+    if (
+      model_type !== undefined &&
+      model_type !== 'conversation' &&
+      model_type !== 'decision'
+    ) {
+      return res.status(400).json({ error: 'Invalid AI model type.' });
+    }
+    if (
+      (model_type ?? existing.model_type) === 'decision' &&
+      service_type !== 'openrouter'
+    ) {
+      return res.status(400).json({ error: 'Invalid AI model type.' });
     }
     if (requiresUserSuppliedAiUrl(service_type) && !custom_url) {
       return res
@@ -950,6 +976,7 @@ router.put('/ai-service-settings/global/:id', async (req, res, next) => {
       id,
       service_name,
       service_type,
+      model_type,
       api_key, // Will be encrypted in repository
       custom_url: custom_url || null,
       system_prompt: system_prompt || null,

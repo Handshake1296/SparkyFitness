@@ -1,7 +1,6 @@
 import express from 'express';
 import { promises as fsp } from 'fs';
 import path from 'path';
-import { log } from '../config/logging.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 import { parseLibraryDeleteMode } from '../utils/libraryDeleteMode.js';
 import { resolveUploadPathWithinRoot } from '../utils/uploadsPath.js';
@@ -22,9 +21,10 @@ import labelScanService, {
 } from '../services/labelScanService.js';
 import { estimateFoodPhotoWithRouting } from '../services/foodPhotoRouterService.js';
 import {
-  getCurrentScaleReading,
-  isHaScaleAvailable,
-} from '../services/haScaleService.js';
+  readLiveScaleWeight,
+  withWeightSource,
+  type LiveScaleWeight,
+} from '../services/liveScaleWeightService.js';
 import type {
   FoodPhotoEstimateErrorCode,
   FoodPhotoScaleContext,
@@ -1066,36 +1066,22 @@ router.post(
       }
     }
 
+    // The kitchen scale is read for every photo of the person's own diary
+    // unless a weight was typed or the client asked not to.
+    let liveScale: LiveScaleWeight | null = null;
     if (
       !scaleGrams &&
-      use_live_scale === true &&
+      use_live_scale !== false &&
       !textOnlyMode &&
       req.authenticatedUserId === req.userId
     ) {
-      try {
-        if (isHaScaleAvailable()) {
-          const reading = await getCurrentScaleReading();
-          const ageMs = Date.now() - Date.parse(reading.updatedAt);
-          const grams = Math.abs(reading.grams ?? 0);
-          if (
-            reading.connected &&
-            reading.stable === true &&
-            Number.isFinite(ageMs) &&
-            ageMs >= 0 &&
-            ageMs < 30_000 &&
-            grams >= 0.01
-          ) {
-            scaleGrams = grams;
-            weightSlot = `${grams} g`;
-            weightSource = 'live_scale';
-          }
-        }
-      } catch (error) {
-        log(
-          'warn',
-          '[Food photo] Live scale reading unavailable; continuing without it.',
-          error
-        );
+      liveScale = await readLiveScaleWeight(() =>
+        resolveIsAdmin(req.user, req.authenticatedUserId)
+      );
+      if (liveScale?.grams !== undefined) {
+        scaleGrams = liveScale.grams;
+        weightSlot = `${liveScale.grams} g`;
+        weightSource = 'live_scale';
       }
     }
 
@@ -1159,17 +1145,13 @@ router.post(
       if (result.success) {
         // Tells the client which measured weight the estimate rests on, so it
         // can show "scale · 312 g used" next to the route.
-        const estimate =
-          scaleGrams !== undefined && scaleGrams > 0
-            ? {
-                ...result.estimate,
-                measured_weight: {
-                  grams: Math.round(scaleGrams * 10) / 10,
-                  source: weightSource,
-                },
-              }
-            : result.estimate;
-        return res.status(200).json(estimate);
+        return res.status(200).json(
+          withWeightSource(result.estimate, {
+            grams: scaleGrams,
+            source: weightSource,
+            liveScale,
+          })
+        );
       }
       const status = PHOTO_ESTIMATION_ERROR_HTTP_STATUS[result.code] ?? 500;
       return res

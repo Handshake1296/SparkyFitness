@@ -31,6 +31,7 @@ import {
 } from '../ai/config.js';
 import {
   dispatchAiRequest,
+  dispatchOpenRouterDecision,
   requiresApiKey,
   type DispatchErrorCategory,
   type ProviderConfig,
@@ -233,7 +234,10 @@ async function handleAiServiceSettings(
           // Enabling a second service must not hijack an existing selection —
           // the active-provider dropdown (Settings or chat) is the authoritative
           // way to *change* the active provider; enable only toggles availability.
-          if (!currentPrefs?.active_ai_service_id) {
+          if (
+            !currentPrefs?.active_ai_service_id &&
+            result.model_type !== 'decision'
+          ) {
             await preferenceRepository.updateUserPreferences(
               authenticatedUserId,
               {
@@ -1340,6 +1344,7 @@ function trimToTokenBudget(
 // The service-setting fields the provider factory needs.
 interface ChatAiServiceConfig {
   service_type: string;
+  model_type?: 'conversation' | 'decision';
   api_key?: string | null;
   custom_url?: string | null;
 }
@@ -1844,6 +1849,9 @@ function createChatModelInstance(
   networkPolicy: AiNetworkPolicy,
   sessionId: string = randomUUID()
 ): Parameters<typeof generateText>[0]['model'] {
+  if (aiService.model_type === 'decision') {
+    throw new Error('Decision models cannot be used for chat.');
+  }
   const apiKey = aiService.api_key ?? undefined;
 
   if (aiService.service_type === 'openai') {
@@ -3252,6 +3260,7 @@ async function testAiServiceConnection(
   let apiKey = payload.api_key?.trim() || undefined;
   let customUrl = payload.custom_url?.trim() || undefined;
   let modelName = payload.model_name?.trim() || undefined;
+  let modelType = payload.model_type;
 
   // Stored-key fallback: the api_key field is blank by design on edit (the key
   // is encrypted server-side and never sent to the browser), so a test on a
@@ -3280,6 +3289,7 @@ async function testAiServiceConnection(
         apiKey = stored.api_key ?? undefined;
         customUrl = customUrl ?? stored.custom_url ?? undefined;
         modelName = modelName ?? stored.model_name ?? undefined;
+        modelType = modelType ?? stored.model_type;
       }
     }
   }
@@ -3320,18 +3330,29 @@ async function testAiServiceConnection(
     api_key: apiKey,
     model_name: modelName,
     custom_url: customUrl,
+    model_type: modelType,
   };
 
-  const result = await dispatchAiRequest({
-    provider,
-    networkPolicy: await resolveAiNetworkPolicy(
-      { is_public: false, source: 'user' },
-      isAdmin
-    ),
-    prompt: TEST_CONNECTION_PROMPT,
-    temperature: 0,
-    timeoutMs: TEST_CONNECTION_TIMEOUT_MS,
-  });
+  const result =
+    modelType === 'decision'
+      ? await dispatchOpenRouterDecision({
+          provider,
+          state: 'A green apple.',
+          questions: {
+            fruit: { type: 'noul', instructions: 'Is this a fruit?' },
+          },
+          timeoutMs: TEST_CONNECTION_TIMEOUT_MS,
+        })
+      : await dispatchAiRequest({
+          provider,
+          networkPolicy: await resolveAiNetworkPolicy(
+            { is_public: false, source: 'user' },
+            isAdmin
+          ),
+          prompt: TEST_CONNECTION_PROMPT,
+          temperature: 0,
+          timeoutMs: TEST_CONNECTION_TIMEOUT_MS,
+        });
 
   if (!result.ok) {
     log(
@@ -3339,6 +3360,34 @@ async function testAiServiceConnection(
       `Test connection: ${serviceType} failed for user ${userId} (${result.category}): ${result.detail}`
     );
     return { ok: false, category: result.category, detail: result.detail };
+  }
+  if (modelType === 'decision') {
+    const response = result.json;
+    const answers =
+      response && typeof response === 'object' && 'answers' in response
+        ? response.answers
+        : null;
+    const fruit =
+      answers && typeof answers === 'object' && 'fruit' in answers
+        ? answers.fruit
+        : null;
+    if (
+      !fruit ||
+      typeof fruit !== 'object' ||
+      !('type' in fruit) ||
+      fruit.type !== 'noul' ||
+      !('noul' in fruit) ||
+      typeof fruit.noul !== 'number' ||
+      !Number.isFinite(fruit.noul) ||
+      fruit.noul < 0 ||
+      fruit.noul > 1
+    ) {
+      return {
+        ok: false,
+        category: 'parse_error',
+        detail: 'The decision model returned an invalid answer.',
+      };
+    }
   }
   return { ok: true };
 }
