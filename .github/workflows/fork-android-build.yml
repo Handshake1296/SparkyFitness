@@ -73,7 +73,7 @@ jobs:
       - name: Test mobile
         env:
           NODE_ENV: test
-        run: pnpm --dir SparkyFitnessMobile exec jest --ci --watchman=false --runInBand
+        run: pnpm --dir SparkyFitnessMobile run test:ci --watchman=false
 
   build:
     name: Build and publish signed APK
