@@ -19,7 +19,28 @@ type HomeAssistantState = {
   attributes?: Record<string, unknown>;
   s?: unknown;
   a?: Record<string, unknown>;
+  /** last_changed, in seconds since the epoch. */
+  lc?: unknown;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * When the weight last changed, never later than now: the state that arrives
+ * on connecting can be hours old, and Home Assistant's clock may run ahead.
+ */
+function changedAtIso(lastChanged: unknown): string {
+  const now = Date.now();
+  const changedAt =
+    typeof lastChanged === 'number' &&
+    Number.isFinite(lastChanged) &&
+    lastChanged > 0
+      ? lastChanged * 1000
+      : now;
+  return new Date(Math.min(now, changedAt)).toISOString();
+}
 
 type Listener = (reading: ScaleReading) => void;
 
@@ -191,7 +212,7 @@ class HaScaleService {
     return currentConfig() !== null;
   }
 
-  async current(): Promise<ScaleReading> {
+  async current(timeoutMs = STATE_TIMEOUT_MS): Promise<ScaleReading> {
     this.ensureConnection();
     if (this.hasScaleState()) {
       this.scheduleIdleClose();
@@ -204,7 +225,7 @@ class HaScaleService {
         timeout: setTimeout(() => {
           this.initialStateWaiters.delete(waiter);
           reject(new Error('Timed out waiting for the Home Assistant scale.'));
-        }, STATE_TIMEOUT_MS),
+        }, timeoutMs),
       };
       this.initialStateWaiters.add(waiter);
     });
@@ -312,23 +333,32 @@ class HaScaleService {
     for (const [entityId, state] of Object.entries(event.a ?? {})) {
       this.stateByEntity.set(entityId, state);
       if (entityId === this.config?.entityId) {
-        this.lastScaleUpdateAt = new Date().toISOString();
+        this.lastScaleUpdateAt = changedAtIso(state?.lc);
       }
     }
     for (const [entityId, changes] of Object.entries(event.c ?? {})) {
       const previous = this.stateByEntity.get(entityId) ?? {};
-      const changedState = changes.s;
-      const changedAttrs = changes.a;
-      const attributes =
-        changedAttrs && typeof changedAttrs === 'object'
-          ? { ...stateAttributes(previous), ...(changedAttrs as object) }
-          : stateAttributes(previous);
+      // Home Assistant sends a change as { "+": added, "-": removed }.
+      const added = isRecord(changes['+']) ? changes['+'] : changes;
+      const removed = isRecord(changes['-']) ? changes['-'] : {};
+      const changedState = added.s;
+      const attributes = {
+        ...stateAttributes(previous),
+        ...(isRecord(added.a) ? added.a : {}),
+      };
+      if (Array.isArray(removed.a)) {
+        for (const name of removed.a) {
+          if (typeof name === 'string') delete attributes[name];
+        }
+      }
       this.stateByEntity.set(entityId, {
         ...previous,
         ...(changedState !== undefined ? { s: changedState } : {}),
-        ...(attributes ? { a: attributes } : {}),
+        a: attributes,
       });
-      if (entityId === this.config?.entityId) {
+      // A live change is stamped on arrival, so a clock that differs from
+      // Home Assistant's cannot make it look old.
+      if (entityId === this.config?.entityId && changedState !== undefined) {
         this.lastScaleUpdateAt = new Date().toISOString();
       }
     }
@@ -461,8 +491,9 @@ class HaScaleService {
 const haScaleService = new HaScaleService();
 
 export const isHaScaleAvailable = (): boolean => haScaleService.isAvailable();
-export const getCurrentScaleReading = (): Promise<ScaleReading> =>
-  haScaleService.current();
+export const getCurrentScaleReading = (
+  timeoutMs?: number
+): Promise<ScaleReading> => haScaleService.current(timeoutMs);
 export const subscribeToScale = (listener: Listener): (() => void) =>
   haScaleService.subscribe(listener);
 

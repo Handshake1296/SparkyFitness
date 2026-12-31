@@ -219,4 +219,56 @@ describe('Home Assistant WebSocket lifecycle', () => {
     vi.advanceTimersByTime(10_000);
     expect(socket.readyState).toBe(3);
   });
+
+  it('dates the first state by when it changed and applies later changes', () => {
+    // Later than the previous test's last reading, which the throttle remembers.
+    vi.setSystemTime(new Date('2026-12-27T12:01:00.000Z'));
+    const listener = vi.fn();
+    const unsubscribe = subscribeToScale(listener);
+    const socket = FakeWebSocket.instances[0]!;
+    socket.dispatchEvent(new Event('open'));
+    socket.receive({ type: 'auth_required' });
+    socket.receive({ type: 'auth_ok' });
+
+    // A weight left on the scale an hour ago must not look new on connecting.
+    socket.receive({
+      type: 'event',
+      event: {
+        a: {
+          'sensor.kitchen_scale': {
+            s: '250',
+            a: { unit_of_measurement: 'g' },
+            lc: Date.parse('2026-12-27T11:00:00.000Z') / 1000,
+          },
+          'binary_sensor.kitchen_scale_stable': { s: 'on' },
+        },
+      },
+    });
+    expect(listener).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        grams: 250,
+        updatedAt: '2026-12-27T11:00:00.000Z',
+      })
+    );
+
+    vi.advanceTimersByTime(1_000);
+    socket.receive({
+      type: 'event',
+      event: {
+        c: {
+          'sensor.kitchen_scale': { '+': { s: '312.5', lc: 1 } },
+          'binary_sensor.kitchen_scale_stable': { '+': { s: 'off' } },
+        },
+      },
+    });
+    expect(listener).toHaveBeenLastCalledWith({
+      grams: 312.5,
+      volumeMl: null,
+      unit: 'g',
+      stable: false,
+      connected: true,
+      updatedAt: '2026-12-27T12:01:01.000Z',
+    });
+    unsubscribe();
+  });
 });
