@@ -1309,6 +1309,8 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
     initialQuantity === undefined ? '' : String(initialQuantity)
   );
   const [quantityEdited, setQuantityEdited] = useState(false);
+  // An amount entered by hand wins over the kitchen scale.
+  const [quantityTyped, setQuantityTyped] = useState(false);
   // The draft amount belongs to its current unit, including edits and incomplete input.
   const [recipeUnit, setRecipeUnit] = useState(
     activeVariant.servingUnit || recipeImportTarget?.unit
@@ -1392,6 +1394,7 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
       setCookedResult(result);
       if (enabled && result) {
         setQuantityEdited(true);
+        setQuantityTyped(true);
         setQuantityText(String(result.rawQuantity));
       }
     },
@@ -1942,6 +1945,7 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
     // evaluateArithmetic applies strict validation when the value is read.
     if (EXPRESSION_INPUT_REGEX.test(text)) {
       setQuantityEdited(true);
+      setQuantityTyped(true);
       setQuantityText(text);
     }
   };
@@ -1971,6 +1975,7 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
   const appendQuantityOperator = (operator: string) => {
     if (quantityLocked) return;
     setQuantityEdited(true);
+    setQuantityTyped(true);
     // TextInput has no cursor-position API; the quantity field is short, so
     // append-at-end is the insertion.
     setQuantityText((text) => text + operator);
@@ -1979,6 +1984,7 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
   const adjustQuantity = (delta: number) => {
     if (quantityLocked) return;
     setQuantityEdited(true);
+    setQuantityTyped(true);
     setQuantityText(
       String(nextQuantity(quantity, delta, displayValues.servingSize))
     );
@@ -3211,7 +3217,15 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
             <ScaleQuantity
               unit={displayValues.servingUnit}
               quiet={!route.params.barcodeLookup}
+              autoFill={
+                route.params.barcodeLookup &&
+                !recipeImportTarget &&
+                !quantityTyped
+                  ? { value: quantityText }
+                  : undefined
+              }
               onUseQuantity={(value) => {
+                setQuantityTyped(false);
                 setQuantityEdited(true);
                 setQuantityText(String(value));
               }}

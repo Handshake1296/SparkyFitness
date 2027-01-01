@@ -42,7 +42,7 @@ The lookup uses the **Default Barcode Provider**. With none set, the first provi
 
 The **Nutrition label** tab builds a food from a photo of the Nutrition Facts panel. Check the values, add a name if none was read, then save. This needs an AI service that reads images, set under **Settings → AI Service**. See [AI Assistant](/features/ai-assistant) when a label scan fails.
 
-In the mobile app, when a kitchen scale is configured, **Use scale** appears under the amount of any food you are about to log whose unit is a weight or a volume, and after a barcode or label scan. It copies a fresh, steady reading into the amount to log. The food's serving and nutrition values stay unchanged. After a scan it also says when the scale reading and the serving unit do not fit together.
+In the mobile app, when a kitchen scale is configured, **Use scale** appears under the amount of any food you are about to log whose unit is a weight or a volume, and after a barcode or label scan. It copies a steady reading into the amount to log. After a barcode or label scan the reading is filled in by itself and follows the scale until you enter an amount; yours then stays, and **Use scale** switches back. The food's serving and nutrition values stay unchanged. After a scan it also says when the scale reading and the serving unit do not fit together.
 
 ## Library or provider
 

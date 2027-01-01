@@ -2792,7 +2792,7 @@ describe('FoodFormScreen', () => {
     expect(screen.getByTestId('form-quantity-input').props.value).toBe('1');
   });
 
-  it('does not offer an unstable or stale scale reading', () => {
+  it('does not offer an unstable scale reading', () => {
     mockScaleAvailable = true;
     mockScaleReading = {
       grams: 125,
@@ -2808,18 +2808,33 @@ describe('FoodFormScreen', () => {
       initialFood: { servingSize: '100', servingUnit: 'g' },
     });
     expect(screen.queryByText('Use scale: 125 g')).toBeNull();
-    screen.unmount();
+    expect(screen.getByTestId('form-quantity-input').props.value).toBe('100');
+  });
+
+  it('takes over the scale weight after a label scan until an amount is typed', () => {
+    mockScaleAvailable = true;
+    // Unchanged for an hour: still used.
     mockScaleReading = {
-      ...mockScaleReading,
+      grams: 125,
+      volumeMl: null,
+      unit: 'g',
+      connected: true,
       stable: true,
-      updatedAt: new Date(Date.now() - 61_000).toISOString(),
+      updatedAt: new Date(Date.now() - 3_600_000).toISOString(),
     };
-    const stale = renderScreen({
+    const screen = renderScreen({
       mode: 'create-food',
       labelScanSource: 'server',
       initialFood: { servingSize: '100', servingUnit: 'g' },
     });
-    expect(stale.queryByText('Use scale: 125 g')).toBeNull();
+    const amount = () =>
+      screen.getByTestId('form-quantity-input').props.value as string;
+
+    expect(amount()).toBe('125');
+    fireEvent.changeText(screen.getByTestId('form-quantity-input'), '90');
+    mockScaleReading = { ...mockScaleReading, grams: 140 };
+    fireEvent.changeText(screen.getByTestId('form-quantity-input'), '95');
+    expect(amount()).toBe('95');
   });
 
   it('keeps the normal save-and-log flow outside meal-builder mode and pops to top on success', async () => {

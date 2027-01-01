@@ -278,10 +278,7 @@ describe('FoodPhotoImproveScreen', () => {
 
     it.each([
       ['settling', '312 g · settling…'],
-      [
-        'no_weight',
-        'Connected. Put the meal on the scale just before the photo to use its weight.',
-      ],
+      ['no_weight', 'Connected. Put the meal on the scale to use its weight.'],
       [
         'not_connected',
         'Not connected. Weights will be estimated from the photo.',

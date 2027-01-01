@@ -1,7 +1,5 @@
 import type { ScaleReading } from '../schemas/api/Scale.api.zod.ts';
 
-/** A weight that last changed longer ago than this is not used for a photo. */
-export const LIVE_SCALE_MAX_AGE_MS = 60_000;
 /** Without a stability sensor, a weight counts as settled once it has held this long. */
 export const LIVE_SCALE_SETTLE_MS = 2_000;
 /** Below this the scale is treated as empty. */
@@ -40,7 +38,6 @@ export function liveScaleState(
   if (!Number.isFinite(updatedAt)) return 'no_weight';
   // A clock that runs ahead of this one must not make a reading look old.
   const ageMs = Math.max(0, nowMs - updatedAt);
-  if (ageMs > LIVE_SCALE_MAX_AGE_MS) return 'no_weight';
   if (liveScaleGrams(reading) < LIVE_SCALE_MIN_GRAMS) return 'no_weight';
   if (reading.stable === false) return 'settling';
   if (reading.stable === null && ageMs < LIVE_SCALE_SETTLE_MS) {

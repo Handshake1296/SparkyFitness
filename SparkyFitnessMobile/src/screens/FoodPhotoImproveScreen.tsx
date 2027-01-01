@@ -844,7 +844,7 @@ const FoodPhotoImproveScreen: React.FC<Props> = ({ navigation, route }) => {
                           })
                         : t('foodPhotoImprove.liveScale.noWeight', {
                             defaultValue:
-                              'Connected. Put the meal on the scale just before the photo to use its weight.',
+                              'Connected. Put the meal on the scale to use its weight.',
                           })}
                 </Text>
                 {typedWeight ? (

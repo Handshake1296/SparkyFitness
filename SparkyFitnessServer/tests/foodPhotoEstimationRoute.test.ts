@@ -384,11 +384,6 @@ describe('POST /food-crud/estimate-food-photo', () => {
 
   it.each([
     ['a settling reading', scaleReading({ stable: false }), 'settling'],
-    [
-      'a weight that last changed over a minute ago',
-      scaleReading({ updatedAt: new Date(Date.now() - 61_000).toISOString() }),
-      'no_weight',
-    ],
     ['an empty scale', scaleReading({ grams: 0.4 }), 'no_weight'],
     [
       'a scale with no reading',

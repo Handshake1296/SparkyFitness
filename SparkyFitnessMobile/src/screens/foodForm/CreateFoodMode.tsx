@@ -325,6 +325,8 @@ export function CreateFoodMode({
     useState(foodServingUnit);
   const [quantityText, setQuantityText] = useState(String(initialServingSize));
   const [quantityTouched, setQuantityTouched] = useState(false);
+  // An amount entered by hand wins over the kitchen scale.
+  const [quantityTyped, setQuantityTyped] = useState(false);
   const quantity = parseDecimalInput(quantityText) || 0;
   const servings = formServingSize > 0 ? quantity / formServingSize : 0;
 
@@ -363,6 +365,7 @@ export function CreateFoodMode({
     if (DECIMAL_INPUT_REGEX.test(text)) {
       setQuantityText(text);
       setQuantityTouched(true);
+      setQuantityTyped(true);
     }
   };
 
@@ -375,6 +378,7 @@ export function CreateFoodMode({
   };
 
   const adjustQuantity = (delta: number) => {
+    setQuantityTyped(true);
     const step = formServingSize > 0 ? formServingSize : 1;
     const increment = step * 0.5;
     const minQuantity = increment;
@@ -1339,7 +1343,9 @@ export function CreateFoodMode({
               {params.labelScanSource ? (
                 <ScaleQuantity
                   unit={formServingUnit}
+                  autoFill={quantityTyped ? undefined : { value: quantityText }}
                   onUseQuantity={(value) => {
+                    setQuantityTyped(false);
                     setQuantityText(String(value));
                     setQuantityTouched(true);
                   }}
