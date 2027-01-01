@@ -17,6 +17,14 @@ jest.mock('react-i18next', () =>
   jest.requireActual('@/tests/mocks/reactI18next')
 );
 
+jest.mock('@/components/journal/journalConfig', () => {
+  const actual = jest.requireActual('@/components/journal/journalConfig');
+  return {
+    ...actual,
+    todayDayString: () => '2026-12-15',
+  };
+});
+
 let mockIsActingOnBehalf = false;
 jest.mock('@/contexts/ActiveUserContext', () => ({
   useActiveUser: () => ({
