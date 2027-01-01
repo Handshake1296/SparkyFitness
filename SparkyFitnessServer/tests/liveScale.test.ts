@@ -12,8 +12,8 @@ const reading = (ageMs: number, overrides: Record<string, unknown> = {}) => ({
 
 describe('liveScaleState', () => {
   it.each([
-    ['a steady weight inside the minute', reading(59_000), 'ready'],
-    ['a weight older than a minute', reading(61_000), 'no_weight'],
+    ['a steady weight', reading(59_000), 'ready'],
+    ['a weight unchanged for an hour', reading(3_600_000), 'ready'],
     ['a weight taken off a tared scale', reading(0, { grams: -80 }), 'ready'],
     ['a reading from a clock running ahead', reading(-5_000), 'ready'],
     [

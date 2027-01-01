@@ -1854,7 +1854,10 @@ describe('FoodEntryAddScreen', () => {
       date: '2026-04-23',
     });
 
-    expect(screen.getByTestId('quantity-input').props.value).toBe('100');
+    // A scanned food takes the weight over without a tap.
+    expect(screen.getByTestId('quantity-input').props.value).toBe('312');
+    fireEvent.changeText(screen.getByTestId('quantity-input'), '50');
+    expect(screen.getByTestId('quantity-input').props.value).toBe('50');
     fireEvent.press(screen.getByText('Use scale: 312 g'));
     expect(screen.getByTestId('quantity-input').props.value).toBe('312');
     screen.unmount();

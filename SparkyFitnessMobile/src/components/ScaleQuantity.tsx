@@ -1,4 +1,5 @@
 import { useIsFocused } from '@react-navigation/native';
+import { useEffect, useEffectEvent } from 'react';
 import {
   getConversionFactor,
   liveScaleState,
@@ -35,15 +36,21 @@ function scaleQuantity(
  *
  * `quiet` is for a food that was not just scanned: a unit the scale cannot
  * fill (pieces, servings) then shows nothing and the scale is not read.
+ *
+ * With `autoFill`, the reading is also taken over without a tap. Leave it out
+ * once the person has typed an amount, so that theirs wins.
  */
 export function ScaleQuantity({
   unit,
   quiet = false,
+  autoFill,
   onUseQuantity,
 }: {
   /** Missing while a food without a default serving is still loading. */
   unit: string | null | undefined;
   quiet?: boolean;
+  /** The amount in the field now. */
+  autoFill?: { value: string };
   onUseQuantity: (quantity: number) => void;
 }) {
   const { t } = useTranslation();
@@ -54,9 +61,27 @@ export function ScaleQuantity({
       getConversionFactor('ml', unit!) !== null);
   const wanted = focused && Boolean(unit) && (unitCanBeWeighed || !quiet);
   const { available, reading, observedAt } = useScaleReading(wanted);
+  const quantity =
+    available && wanted && unit
+      ? scaleQuantity(reading, unit, observedAt)
+      : null;
+
+  // Also runs when the field changes, so a default that loads late does not
+  // replace the weight.
+  const fill = useEffectEvent(onUseQuantity);
+  const fieldValue = autoFill?.value;
+  useEffect(() => {
+    if (
+      quantity !== null &&
+      fieldValue !== undefined &&
+      fieldValue !== String(quantity)
+    ) {
+      fill(quantity);
+    }
+  }, [quantity, fieldValue]);
+
   if (!available || !wanted || !unit) return null;
 
-  const quantity = scaleQuantity(reading, unit, observedAt);
   const isCompatible =
     (reading?.grams != null && getConversionFactor('g', unit) !== null) ||
     (reading?.volumeMl != null && getConversionFactor('ml', unit) !== null);
@@ -88,7 +113,7 @@ export function ScaleQuantity({
                   'The scale and serving units do not match. Choose compatible units.',
               })
             : t('createFood.scale.waiting', {
-                defaultValue: 'Waiting for a fresh, steady scale reading.',
+                defaultValue: 'Waiting for a steady scale reading.',
               })}
         </Text>
       )}

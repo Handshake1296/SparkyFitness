@@ -62,13 +62,13 @@ The server can also read a kitchen scale that is already connected to Home Assis
 
 When a scale is available, the food quantity selector can use its live reading. It does not save a food entry by itself; you still choose the food and confirm the entry.
 
-**Food photos.** Every photo you log for your own diary is weighed on the scale, in the app and in the web chat. There is no switch: a steady weight that changed within the last minute is used, and a weight you type wins over it. Without a stability sensor, a weight counts as steady once it has held for two seconds.
+**Food photos.** Every photo you log for your own diary is weighed on the scale, in the app and in the web chat. There is no switch: a steady weight is used, however long it has been on the scale, and a weight you type wins over it. Take food off the scale when you do not want its weight used. Without a stability sensor, a weight counts as steady once it has held for two seconds.
 
 | What you see | What it means |
 | --- | --- |
 | **312 g · steady** | This weight is used for the estimate |
 | **312 g · settling…** | The reading is still moving. Wait for it to settle |
-| **Connected. Put the meal on the scale…** | The scale is empty, or its weight is older than a minute |
+| **Connected. Put the meal on the scale…** | The scale is empty |
 | **Not connected** | The server cannot reach the scale. Weights are estimated from the photo |
 
 The review screen and the chat card say which weight was used, or that the scale was not connected. Everyone on the server shares the one scale, so on a server with several people set `SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY=true`.

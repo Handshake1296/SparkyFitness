@@ -4518,7 +4518,7 @@
       "notConnected": "Not connected. Weights will be estimated from the photo.",
       "stable": "{{grams}} g · steady",
       "settling": "{{grams}} g · settling…",
-      "noWeight": "Connected. Put the meal on the scale just before the photo to use its weight.",
+      "noWeight": "Connected. Put the meal on the scale to use its weight.",
       "typedWins": "The weight you typed is used instead.",
       "willBeUsed": "This weight is used for the estimate."
     },
@@ -6033,7 +6033,7 @@
     "scale": {
       "useReading": "Use scale: {{quantity}} {{unit}}",
       "incompatible": "The scale and serving units do not match. Choose compatible units.",
-      "waiting": "Waiting for a fresh, steady scale reading."
+      "waiting": "Waiting for a steady scale reading."
     },
     "actions": {
       "addFood": "Add Food"
