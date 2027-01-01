@@ -41,6 +41,7 @@ import type {
   RootStackScreenProps,
 } from '../../src/types/navigation';
 import { useDiaryDateStore } from '../../src/stores/diaryDateStore';
+import type { ScaleReading } from '@workspace/shared';
 
 jest.mock('../../src/hooks/useRecipeImport', () => ({
   ...jest.requireActual('../../src/hooks/useRecipeImport'),
@@ -52,6 +53,15 @@ const mockRecipeClient = new (jest.requireActual(
   '@tanstack/react-query'
 ).QueryClient)({ defaultOptions: { queries: { gcTime: Infinity } } });
 const mockBarcodeSources = jest.fn();
+let mockScaleReading: ScaleReading | null = null;
+let mockScaleAvailable = false;
+jest.mock('../../src/hooks/useLiveScale', () => ({
+  useScaleReading: () => ({
+    available: mockScaleAvailable,
+    reading: mockScaleReading,
+    observedAt: Date.now(),
+  }),
+}));
 jest.mock('../../src/components/BarcodeSources', () => ({
   __esModule: true,
   default: (props: {
@@ -110,6 +120,7 @@ jest.mock('@react-navigation/native', () => {
   return {
     ...actual,
     useNavigation: () => mockNavigation,
+    useIsFocused: () => true,
     useFocusEffect: (cb: () => void) => mockUseFocusEffect(cb),
     StackActions: {
       pop: (count: number) => mockPop(count),
@@ -553,6 +564,8 @@ describe('FoodEntryAddScreen', () => {
     mockTypedUnit = '';
     mockRecipeScope = 'owner-server';
     mockUseRealStepperInput = false;
+    mockScaleAvailable = false;
+    mockScaleReading = null;
     mockNavigation.isFocused.mockReturnValue(true);
     mockRecipeClient.clear();
     mockRecipeClient.setQueryData(['userProfile'], { id: 'owner' });
@@ -1819,6 +1832,53 @@ describe('FoodEntryAddScreen', () => {
       expect(mockAddEntry).not.toHaveBeenCalled();
     }
   );
+
+  it('offers the kitchen scale reading as the amount for scanned and searched foods', () => {
+    mockScaleAvailable = true;
+    mockScaleReading = {
+      grams: 312,
+      volumeMl: null,
+      unit: 'g',
+      connected: true,
+      stable: true,
+      updatedAt: new Date().toISOString(),
+    };
+    const scannedItem = {
+      ...baseExternalItem,
+      servingSize: 100,
+      servingUnit: 'g',
+    };
+    const screen = renderScreen({
+      item: scannedItem,
+      barcodeLookup: { barcode: '1234567890123', providerId: 'provider-one' },
+      date: '2026-04-23',
+    });
+
+    expect(screen.getByTestId('quantity-input').props.value).toBe('100');
+    fireEvent.press(screen.getByText('Use scale: 312 g'));
+    expect(screen.getByTestId('quantity-input').props.value).toBe('312');
+    screen.unmount();
+
+    // A food found by search can be weighed too.
+    const searched = renderScreen({ item: scannedItem, date: '2026-04-23' });
+    fireEvent.press(searched.getByText('Use scale: 312 g'));
+    expect(searched.getByTestId('quantity-input').props.value).toBe('312');
+    searched.unmount();
+
+    // Only a scanned food says that its unit cannot be filled from the scale.
+    const hint =
+      'The scale and serving units do not match. Choose compatible units.';
+    const byPiece = { ...scannedItem, servingSize: 1, servingUnit: 'bar' };
+    expect(
+      renderScreen({ item: byPiece, date: '2026-04-23' }).queryByText(hint)
+    ).toBeNull();
+    expect(
+      renderScreen({
+        item: byPiece,
+        barcodeLookup: { barcode: '1234567890123', providerId: 'provider-one' },
+      }).getByText(hint)
+    ).toBeTruthy();
+  });
 
   it('keeps the recipe import ingredient when the barcode source is switched', () => {
     const barcodeLookup: BarcodeLookupContext = {

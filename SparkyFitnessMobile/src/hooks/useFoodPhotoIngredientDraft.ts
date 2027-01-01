@@ -37,10 +37,8 @@ export function useFoodPhotoIngredientDraft(items: FoodPhotoEstimateItem[]) {
     dispatch({ type: 'RESET', items });
   }
 
-  const { totals, totalGrams, matchedCount, hasCompleteGrams } = useMemo(
-    () => ingredientDraftTotals(state.rows),
-    [state.rows]
-  );
+  const { totals, totalGrams, matchedCount, estimatedCount, hasCompleteGrams } =
+    useMemo(() => ingredientDraftTotals(state.rows), [state.rows]);
 
   const isEdited = useMemo(
     () => isIngredientDraftEdited(state.rows, items.length),
@@ -54,6 +52,7 @@ export function useFoodPhotoIngredientDraft(items: FoodPhotoEstimateItem[]) {
     totals,
     totalGrams,
     matchedCount,
+    estimatedCount,
     hasCompleteGrams,
     dispatch,
   };

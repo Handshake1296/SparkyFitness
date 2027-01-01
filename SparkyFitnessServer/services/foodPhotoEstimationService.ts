@@ -1,6 +1,7 @@
 import chatRepository from '../models/chatRepository.js';
 import preferenceRepository from '../models/preferenceRepository.js';
 import { log } from '../config/logging.js';
+import { annotateSpan } from '../config/telemetry.js';
 import {
   dispatchAiRequest,
   type DispatchErrorCategory,
@@ -820,7 +821,7 @@ export function cleanMealSummary(summary?: string | null): string {
   return s || 'Meal';
 }
 
-function titleCaseItemNames(
+export function titleCaseItemNames(
   estimate: FoodPhotoEstimateResponse
 ): FoodPhotoEstimateResponse {
   return {
@@ -898,6 +899,7 @@ async function estimateFoodPhotoNutrition(
       })();
 
   if (!aiService) {
+    annotateSpan({ 'food_photo.strong.outcome': 'NO_AI_CONFIGURED' });
     return {
       success: false,
       code: 'NO_AI_CONFIGURED',
@@ -951,6 +953,7 @@ async function estimateFoodPhotoNutrition(
 
   if (!result.ok) {
     const code = DISPATCH_ERROR_TO_CODE[result.category];
+    annotateSpan({ 'food_photo.strong.outcome': code });
     log(
       code === 'CONTENT_BLOCKED' ? 'warn' : 'error',
       `Food-photo estimation: ${provider.service_type} failed for user ${userId} (${result.category}): ${result.detail}`
@@ -961,6 +964,7 @@ async function estimateFoodPhotoNutrition(
   const normalized = normalizeEstimatePayload(result.json);
   const parsed = foodPhotoEstimateResponseSchema.safeParse(normalized);
   if (!parsed.success) {
+    annotateSpan({ 'food_photo.strong.outcome': 'PARSE_ERROR' });
     log(
       'error',
       `Food-photo estimation: ${provider.service_type} JSON failed schema validation for user ${userId}. Response length: ${result.text.length} characters`,
@@ -996,6 +1000,11 @@ async function estimateFoodPhotoNutrition(
     userId,
     withDerivedTotalMicros(estimateData)
   );
+  annotateSpan({
+    'food_photo.strong.outcome': 'ok',
+    'food_photo.strong.text_only': textOnly,
+    'food_photo.strong.weight_given': weightSlot !== '',
+  });
   // After matching, so the search terms the matcher sees are the model's own.
   return { success: true, estimate: titleCaseItemNames(enriched) };
 }

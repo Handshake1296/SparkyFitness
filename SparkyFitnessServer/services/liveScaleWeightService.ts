@@ -5,6 +5,7 @@ import {
   type FoodPhotoLiveScaleStatus,
 } from '@workspace/shared';
 import { log } from '../config/logging.js';
+import { annotateSpan, withSpan } from '../config/telemetry.js';
 import {
   getCurrentScaleReading,
   isHaScaleAvailable,
@@ -26,6 +27,28 @@ export interface LiveScaleWeight {
 export async function readLiveScaleWeight(
   isAdmin: () => Promise<boolean>
 ): Promise<LiveScaleWeight | null> {
+  return withSpan('scale.read', {}, async (span) => {
+    const weight = await readScale(isAdmin);
+    span.setAttributes({
+      'scale.status': weight?.status ?? 'not_available',
+      ...(weight?.grams !== undefined ? { 'scale.grams': weight.grams } : {}),
+    });
+    // Nothing to say on a server without a scale.
+    if (weight) {
+      log(
+        'info',
+        `[Food photo] Kitchen scale: ${weight.status}${
+          weight.grams !== undefined ? ` (${weight.grams} g)` : ''
+        }.`
+      );
+    }
+    return weight;
+  });
+}
+
+async function readScale(
+  isAdmin: () => Promise<boolean>
+): Promise<LiveScaleWeight | null> {
   try {
     if (!isHaScaleAvailable()) return null;
     if (
@@ -40,7 +63,19 @@ export async function readLiveScaleWeight(
   }
   try {
     const reading = await getCurrentScaleReading(LIVE_SCALE_TIMEOUT_MS);
-    const state = liveScaleState(reading, Date.now());
+    const now = Date.now();
+    const state = liveScaleState(reading, now);
+    const changedAt = Date.parse(reading.updatedAt);
+    // What the decision rested on: a weight that has not changed for too
+    // long, or has not settled, is not used.
+    annotateSpan({
+      'scale.connected': reading.connected,
+      'scale.raw_grams': liveScaleGrams(reading),
+      ...(reading.stable !== null ? { 'scale.stable': reading.stable } : {}),
+      ...(Number.isFinite(changedAt)
+        ? { 'scale.age_ms': Math.max(0, now - changedAt) }
+        : {}),
+    });
     return state === 'ready'
       ? { status: 'used', grams: Math.round(liveScaleGrams(reading) * 10) / 10 }
       : { status: state };

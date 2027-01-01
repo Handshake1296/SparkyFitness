@@ -6596,6 +6596,7 @@
       "totals": "Total",
       "rowSummaryWithUnit": "{{grams}} g · {{calories}} {{energyUnit}}",
       "estimatedHidden": "Not visible in the photo · estimated",
+      "estimatedNutrition": "Not in the food database · nutrition estimated by AI",
       "macroSummaryWithUnit": "{{calories}} {{unit}} · {{protein}}P · {{carbs}}C · {{fat}}F",
       "addFood": "Add Food",
       "addedFood": "Food",
@@ -6606,7 +6607,9 @@
       "useYourFood": "From your foods: {{name}} · tap to use it",
       "usingYourFood": "Using your food: {{name}} · tap to use the AI estimate",
       "matchedCount_one": "{{count}} ingredient matched to your foods",
-      "matchedCount_other": "{{count}} ingredients matched to your foods"
+      "matchedCount_other": "{{count}} ingredients matched to your foods",
+      "estimatedCount_one": "{{count}} ingredient is not in the food database. Its nutrition is an AI estimate.",
+      "estimatedCount_other": "{{count}} ingredients are not in the food database. Their nutrition is an AI estimate."
     },
     "mode": {
       "ingredients": "Ingredients",

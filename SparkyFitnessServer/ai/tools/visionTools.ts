@@ -8,6 +8,7 @@ import {
   type FoodPhotoLogItem,
 } from '@workspace/shared';
 import { log } from '../../config/logging.js';
+import { withSpan } from '../../config/telemetry.js';
 import foodPhotoEstimationService from '../../services/foodPhotoEstimationService.js';
 import { estimateFoodPhotoWithRouting } from '../../services/foodPhotoRouterService.js';
 import {
@@ -366,25 +367,38 @@ export function buildVisionTools(
             imageSource?.actorUserId ?? actorUserIdFor(userId);
           // As on the photo screen: the kitchen scale is read for the
           // person's own diary unless the message gave a weight.
-          const liveScale =
-            statedGrams === undefined && actorUserId === userId
-              ? await readLiveScaleWeight(async () =>
-                  Boolean(imageSource?.actorIsAdmin)
-                )
-              : null;
-          const result = await estimateFoodPhotoWithRouting({
-            images: [{ base64: image.base64, mimeType: image.mimeType }],
-            userId,
-            actorUserId,
-            actorIsAdmin: Boolean(imageSource?.actorIsAdmin),
-            barcode,
-            description: parsed.data.description,
-            scaleGrams: statedGrams ?? liveScale?.grams,
-            weightSlot:
-              liveScale?.grams !== undefined
-                ? `${liveScale.grams} g`
-                : parsed.data.total_weight,
-          });
+          // One trace for the tool call: the scale read, then the estimate.
+          const { liveScale, result } = await withSpan(
+            'food_photo.request',
+            {
+              'food_photo.entrypoint': 'chat_tool',
+              'food_photo.weight_entered': statedGrams !== undefined,
+            },
+            async () => {
+              const scale =
+                statedGrams === undefined && actorUserId === userId
+                  ? await readLiveScaleWeight(async () =>
+                      Boolean(imageSource?.actorIsAdmin)
+                    )
+                  : null;
+              return {
+                liveScale: scale,
+                result: await estimateFoodPhotoWithRouting({
+                  images: [{ base64: image.base64, mimeType: image.mimeType }],
+                  userId,
+                  actorUserId,
+                  actorIsAdmin: Boolean(imageSource?.actorIsAdmin),
+                  barcode,
+                  description: parsed.data.description,
+                  scaleGrams: statedGrams ?? scale?.grams,
+                  weightSlot:
+                    scale?.grams !== undefined
+                      ? `${scale.grams} g`
+                      : parsed.data.total_weight,
+                }),
+              };
+            }
+          );
           if (!result.success) {
             if (result.code === 'NO_AI_CONFIGURED') {
               return '⚠️ Vision is not configured.\n\nNo AI service is configured. To enable food image analysis, configure an AI service in the chat settings.';

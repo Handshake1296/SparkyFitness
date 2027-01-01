@@ -6,8 +6,8 @@ import {
 } from '@workspace/shared';
 import { useTranslation } from 'react-i18next';
 import { Text, TouchableOpacity, View } from 'react-native';
-import { useScaleReading } from '../../hooks/useLiveScale';
-import { formatLocalizedNumber } from '../../localization';
+import { useScaleReading } from '../hooks/useLiveScale';
+import { formatLocalizedNumber } from '../localization';
 
 function scaleQuantity(
   reading: ScaleReading | null,
@@ -29,17 +29,32 @@ function scaleQuantity(
   return Math.round((Math.abs(value) / factor) * 1_000_000) / 1_000_000 || null;
 }
 
-export function LabelScanScale({
+/**
+ * Offers the kitchen scale's reading as the amount to log, in the unit shown
+ * beside the amount. Renders nothing when the server has no scale.
+ *
+ * `quiet` is for a food that was not just scanned: a unit the scale cannot
+ * fill (pieces, servings) then shows nothing and the scale is not read.
+ */
+export function ScaleQuantity({
   unit,
+  quiet = false,
   onUseQuantity,
 }: {
-  unit: string;
+  /** Missing while a food without a default serving is still loading. */
+  unit: string | null | undefined;
+  quiet?: boolean;
   onUseQuantity: (quantity: number) => void;
 }) {
   const { t } = useTranslation();
   const focused = useIsFocused();
-  const { available, reading, observedAt } = useScaleReading(focused);
-  if (!available || !focused) return null;
+  const unitCanBeWeighed =
+    Boolean(unit) &&
+    (getConversionFactor('g', unit!) !== null ||
+      getConversionFactor('ml', unit!) !== null);
+  const wanted = focused && Boolean(unit) && (unitCanBeWeighed || !quiet);
+  const { available, reading, observedAt } = useScaleReading(wanted);
+  if (!available || !wanted || !unit) return null;
 
   const quantity = scaleQuantity(reading, unit, observedAt);
   const isCompatible =

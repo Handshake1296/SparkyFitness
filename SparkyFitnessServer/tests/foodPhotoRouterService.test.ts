@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 
 const {
   dispatchAiRequest,
@@ -35,6 +36,7 @@ vi.mock('../services/mealTemplateGateService.js', () => ({
 vi.mock('../services/foodPhotoEstimationService.js', () => ({
   default: { estimateFoodPhotoNutrition: estimateStrong },
   resolveLanguageLabel: () => 'German (de)',
+  titleCaseItemNames: <T>(estimate: T) => estimate,
 }));
 vi.mock('../models/preferenceRepository.js', () => ({
   default: {
@@ -50,6 +52,10 @@ import {
   allocateScaleGrams,
   estimateFoodPhotoWithRouting,
 } from '../services/foodPhotoRouterService.js';
+import { shutdownTelemetry, startTelemetry } from '../config/telemetrySdk.js';
+
+const spanExporter = new InMemorySpanExporter();
+startTelemetry({ spanExporter });
 
 const input = {
   images: [{ base64: 'aW1hZ2U=', mimeType: 'image/jpeg' }],
@@ -57,6 +63,15 @@ const input = {
   actorUserId: 'actor-1',
   actorIsAdmin: false,
   scaleGrams: 300,
+};
+// The fast model's own typical values per 100 g.
+const reserve = {
+  calories_kcal: 130,
+  protein_g: 3,
+  carbs_g: 28,
+  fat_g: 0.3,
+  fiber_g: 0.4,
+  sugar_g: 0.1,
 };
 const macroSet = {
   calories_kcal: 100,
@@ -68,8 +83,11 @@ const macroSet = {
 };
 
 describe('food photo router', () => {
+  afterAll(() => shutdownTelemetry());
+
   beforeEach(() => {
     vi.clearAllMocks();
+    spanExporter.reset();
     estimateBarcode.mockResolvedValue(null);
     estimateTemplate.mockResolvedValue(null);
     getFastSetting.mockResolvedValue({ id: 'fast-setting' });
@@ -93,6 +111,7 @@ describe('food photo router', () => {
             search_terms: ['Reis gekocht'],
             portion_description: 'half the bowl',
             share_percent: 50,
+            per_100g: reserve,
           },
           {
             name: 'Chicken',
@@ -101,6 +120,7 @@ describe('food photo router', () => {
             search_terms: ['Hähnchenbrust gegrillt'],
             portion_description: 'half the bowl',
             share_percent: 50,
+            per_100g: reserve,
           },
         ],
       },
@@ -212,7 +232,106 @@ describe('food photo router', () => {
     expect(result.success && result.estimate.route).toBe('strong_estimate');
   });
 
-  it('falls back to the strong estimator if any fast-route ingredient is unmatched', async () => {
+  it('keeps the weighed grams and estimates only what the database does not know', async () => {
+    // A provider hit always scores 1; the matcher's name check left it
+    // unselected, as it would in the regular estimate.
+    attachFoodMatches.mockImplementationOnce(
+      async (
+        _userId: string,
+        estimate: { items: Array<Record<string, unknown>> }
+      ) => ({
+        ...estimate,
+        items: estimate.items.map((item) => ({
+          ...item,
+          match: {
+            provider_type: 'openfoodfacts',
+            food_name: 'Rice Krispies Bar',
+            brand: null,
+            serving_size: 100,
+            serving_unit: 'g',
+            match_score: 1,
+            match_source: 'provider',
+            is_own_food: false,
+            gram_convertible: true,
+            scaled: macroSet,
+          },
+          preselect_match: false,
+        })),
+      })
+    );
+
+    const result = await estimateFoodPhotoWithRouting(input);
+
+    expect(estimateStrong).not.toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.estimate.route).toBe('fast_with_scale');
+    const [rice] = result.estimate.items;
+    // 150 g at the model's 130 kcal per 100 g, not the lookalike's numbers.
+    expect(rice).toMatchObject({
+      estimated_grams: 150,
+      calories_kcal: 195,
+      preselect_match: false,
+      item_confidence: 'low',
+    });
+    expect(rice?.match?.food_name).toBe('Rice Krispies Bar');
+    expect(result.estimate.totals).toMatchObject({
+      calories_kcal: 390,
+      total_grams: 300,
+    });
+  });
+
+  it('traces every route it tried and which ingredients were estimated', async () => {
+    attachFoodMatches.mockImplementationOnce(
+      async (
+        _userId: string,
+        estimate: { items: Array<Record<string, unknown>> }
+      ) => estimate
+    );
+
+    await estimateFoodPhotoWithRouting(input);
+
+    const spans = spanExporter.getFinishedSpans();
+    const byName = (name: string) => spans.find((span) => span.name === name);
+    const root = byName('food_photo.estimate');
+    const fast = byName('food_photo.fast_scale');
+    expect(root?.attributes).toMatchObject({
+      'food_photo.route': 'fast_with_scale',
+      'food_photo.weight_grams': 300,
+    });
+    expect(fast?.attributes).toMatchObject({
+      'food_photo.fast.outcome': 'used',
+      'food_photo.fast.estimated_count': 2,
+      'food_photo.fast.estimated': 'Rice: no_match; Chicken: no_match',
+    });
+    // One trace: each route is a child of the estimate.
+    for (const name of ['food_photo.template_gate', 'food_photo.fast_scale']) {
+      expect(byName(name)?.parentSpanContext?.spanId).toBe(
+        root?.spanContext().spanId
+      );
+    }
+  });
+
+  it('falls back to the strong estimator when an unmatched ingredient has no usable reserve values', async () => {
+    const fast = await dispatchAiRequest();
+    dispatchAiRequest.mockResolvedValue({
+      ...fast,
+      json: {
+        ...fast.json,
+        items: fast.json.items.map((item: object) => ({
+          ...item,
+          per_100g: {
+            ...reserve,
+            calories_kcal: 0,
+            protein_g: 0,
+            carbs_g: 0,
+            fat_g: 0,
+            fiber_g: 0,
+            sugar_g: 0,
+          },
+        })),
+      },
+    });
     attachFoodMatches.mockImplementationOnce(
       async (
         _userId: string,

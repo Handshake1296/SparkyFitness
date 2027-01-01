@@ -17,6 +17,7 @@ const enableSmtp = ref(false);
 const enableOutboundProxy = ref(false);
 const enableGarmin = ref(false);
 const enableHomeAssistantScale = ref(false);
+const enableOpenTelemetry = ref(false);
 
 // --- 1. Database Credentials (Always Core) ---
 const dbName = ref("sparkyfitness_db");
@@ -137,6 +138,11 @@ const homeAssistantScaleEntityId = ref("");
 const homeAssistantStableEntityId = ref("");
 const homeAssistantScaleAdminOnly = ref(false);
 
+// --- 12. OpenTelemetry (Optional) ---
+const otelEndpoint = ref("http://otel-collector:4318");
+const otelHeaders = ref("");
+const otelServiceName = ref("sparkyfitness-server");
+
 // UI State
 const copied = ref(false);
 const showSecrets = ref(false);
@@ -245,6 +251,7 @@ function applyPreset(preset: "simple" | "full") {
     enableOutboundProxy.value = false;
     enableGarmin.value = false;
     enableHomeAssistantScale.value = false;
+    enableOpenTelemetry.value = false;
     garminIsCn.value = false;
     realIpHeader.value = "none";
     trustedProxies.value = "";
@@ -268,6 +275,7 @@ function applyPreset(preset: "simple" | "full") {
     enableOutboundProxy.value = true;
     enableGarmin.value = true;
     enableHomeAssistantScale.value = false;
+    enableOpenTelemetry.value = false;
     garminIsCn.value = false;
   }
 }
@@ -327,7 +335,8 @@ const generatedEnv = computed(() => {
     !enableSmtp.value &&
     !enableOutboundProxy.value &&
     !enableGarmin.value &&
-    !enableHomeAssistantScale.value;
+    !enableHomeAssistantScale.value &&
+    !enableOpenTelemetry.value;
 
   if (isMinimal) {
     return `# =================================================================
@@ -476,6 +485,18 @@ SPARKY_FITNESS_HA_SCALE_ENTITY_ID=${homeAssistantScaleEntityId.value}
     }
     if (homeAssistantScaleAdminOnly.value) {
       out += `SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY=true\n`;
+    }
+  }
+
+  if (enableOpenTelemetry.value) {
+    out += `\n# --- OpenTelemetry ---
+OTEL_EXPORTER_OTLP_ENDPOINT=${otelEndpoint.value.trim()}
+`;
+    if (otelHeaders.value.trim()) {
+      out += `OTEL_EXPORTER_OTLP_HEADERS=${otelHeaders.value.trim()}\n`;
+    }
+    if (otelServiceName.value.trim()) {
+      out += `OTEL_SERVICE_NAME=${otelServiceName.value.trim()}\n`;
     }
   }
 
@@ -1622,6 +1643,67 @@ onMounted(() => {
                 <code class="var-badge">SPARKY_FITNESS_HA_SCALE_ADMIN_ONLY=true</code>
               </span>
             </label>
+          </div>
+        </div>
+      </div>
+      <!-- Optional: OpenTelemetry -->
+      <div :class="['module-card', { active: enableOpenTelemetry }]">
+        <div
+          class="module-header"
+          @click="enableOpenTelemetry = !enableOpenTelemetry"
+        >
+          <label class="module-toggle" @click.stop>
+            <input v-model="enableOpenTelemetry" type="checkbox" />
+            <span class="module-title">OpenTelemetry</span>
+          </label>
+          <span class="module-badge">{{
+            enableOpenTelemetry ? "Enabled" : "Click to Enable"
+          }}</span>
+        </div>
+        <div v-if="enableOpenTelemetry" class="module-body">
+          <div class="field-explanation">
+            Sends the server's traces and logs (AI calls and the food-photo
+            workflow) to an OTLP collector over http/protobuf. Telemetry holds
+            food names and weights, so use a collector you trust.
+          </div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label
+                >Collector endpoint
+                <code class="var-badge">OTEL_EXPORTER_OTLP_ENDPOINT</code></label
+              >
+              <input
+                v-model="otelEndpoint"
+                type="text"
+                class="text-input font-mono"
+                placeholder="http://otel-collector:4318"
+              />
+            </div>
+            <div class="form-group">
+              <label
+                >Service name
+                <code class="var-badge">OTEL_SERVICE_NAME</code></label
+              >
+              <input
+                v-model="otelServiceName"
+                type="text"
+                class="text-input font-mono"
+                placeholder="sparkyfitness-server"
+              />
+            </div>
+            <div class="form-group">
+              <label
+                >Headers (optional)
+                <code class="var-badge">OTEL_EXPORTER_OTLP_HEADERS</code></label
+              >
+              <input
+                v-model="otelHeaders"
+                type="password"
+                class="text-input font-mono"
+                autocomplete="new-password"
+                placeholder="Authorization=Basic ..."
+              />
+            </div>
           </div>
         </div>
       </div>

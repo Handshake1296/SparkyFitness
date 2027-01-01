@@ -158,6 +158,24 @@ Connect a scale entity from your Home Assistant instance to the web food quantit
 
 The server connects to Home Assistant's WebSocket API and relays only the configured scale entities. The scale API is available only to the signed-in account, not while acting as a family member or from the demo account. For Docker Compose, these variables are passed through by both production and development compose files. For Helm, enable `config.homeAssistantScale` and provide the token with an existing Kubernetes Secret.
 
+### OpenTelemetry `[Backend]` {#opentelemetry}
+
+The server can send traces and logs to an OpenTelemetry collector (Grafana Alloy, the OpenTelemetry Collector, Tempo, Loki) over OTLP `http/protobuf`. Nothing is sent until an endpoint is set. The standard OpenTelemetry variables are used:
+
+- **`OTEL_EXPORTER_OTLP_ENDPOINT`**: Base URL of the collector's OTLP HTTP receiver, such as `http://otel-collector:4318`. `/v1/traces` and `/v1/logs` are added to it. To send the two signals to different places, set **`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`** and **`OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`** to full URLs instead (add those two to the compose file's `environment` yourself).
+- **`OTEL_EXPORTER_OTLP_HEADERS`**: Optional request headers as `key=value` pairs separated by commas, for a collector that needs a token. Keep it private.
+- **`OTEL_SERVICE_NAME`**: Name the server reports. Defaults to `sparkyfitness-server`.
+- **`OTEL_RESOURCE_ATTRIBUTES`**: Optional extra resource attributes, such as `deployment.environment=home`.
+- **`OTEL_TRACES_EXPORTER`**, **`OTEL_LOGS_EXPORTER`**: Set one to `none` to switch that signal off. **`OTEL_SDK_DISABLED=true`** switches both off.
+
+What is traced: every AI call made through the server's dispatcher (provider, model, what was asked for, how it ended, how long it took) and the whole food-photo workflow. One photo is one trace, `food_photo.request`, with the kitchen-scale read (`scale.read`: status, weight, how long ago the weight last changed) and the estimate (`food_photo.estimate`: the route used). Below the estimate is one span per route that was tried, `food_photo.barcode`, `food_photo.template_gate`, `food_photo.fast_scale` and `food_photo.strong_estimate`, each saying why it was or was not used, then the AI calls and `food_photo.match` with one event per ingredient (search terms, the food found, its score and source).
+
+Logs: with a log endpoint set, the server's log lines are exported with the trace they belong to. `INFO` and above are exported even when `SPARKY_FITNESS_LOG_LEVEL` is quieter; `DEBUG` lines only when it is `DEBUG`.
+
+Telemetry holds food names, search terms, weights and the account's ID. It never holds pictures, prompts, AI answers or API keys. Send it only to a collector you trust.
+
+For Docker Compose, the variables listed above are passed through by both compose files. For Helm, set them with `server.extraEnv`.
+
 ### Module 7: ⏱️ Sign-in & API Key Rate Limiting `[Backend]`
 
 Customizes rate-limiting thresholds for logins, two-factor verification, and external automation API keys:

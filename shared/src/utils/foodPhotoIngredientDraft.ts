@@ -485,6 +485,17 @@ export function isIngredientDraftEdited(
 }
 
 /**
+ * True while a row's nutrition is the model's own guess: no food from the
+ * database stands behind it. Both apps mark such a row, so a number that is
+ * not grounded in stored nutrition is never mistaken for one that is.
+ */
+export function isNutritionEstimated(
+  row: Pick<IngredientDraftRow, 'matchApplied' | 'logAs'>
+): boolean {
+  return !row.matchApplied && row.logAs === undefined;
+}
+
+/**
  * Derived totals for a set of draft rows. Never stored — always recomputed.
  *
  * `totalGrams` counts only rows that have a gram weight. A picked food measured
@@ -497,6 +508,7 @@ export function ingredientDraftTotals(rows: IngredientDraftRow[]) {
     totals: sumPortionMacros(rows),
     totalGrams: sumGrams(rows.map((row) => ({ estimated_grams: row.grams }))),
     matchedCount: rows.filter((row) => row.matchApplied).length,
+    estimatedCount: rows.filter(isNutritionEstimated).length,
     hasCompleteGrams: rows.length > 0 && rows.every((row) => row.grams > 0),
   };
 }

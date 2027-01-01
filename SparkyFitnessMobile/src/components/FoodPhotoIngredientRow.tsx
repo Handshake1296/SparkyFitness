@@ -16,7 +16,11 @@ import { useEnergyUnit } from '../hooks/useEnergyUnit';
 import { usePreferences } from '../hooks/usePreferences';
 import { formatArLength } from '../utils/arScaleLabel';
 import { energyUnitLabel, roundedEnergy } from '../utils/energyUnit';
-import { energyFromKcal, energyToKcal } from '@workspace/shared';
+import {
+  energyFromKcal,
+  energyToKcal,
+  isNutritionEstimated,
+} from '@workspace/shared';
 
 const TONE_BG_CLASS: Record<ConfidenceTone, string> = {
   success: 'bg-bg-success',
@@ -204,6 +208,17 @@ const FoodPhotoIngredientRow: React.FC<FoodPhotoIngredientRowProps> = ({
                   energyUnit: energyUnitLabel(energyUnit, t),
                 })}
           </Text>
+          {isNutritionEstimated(row) ? (
+            <Text
+              className="text-text-warning text-xs font-medium mt-0.5"
+              testID="ingredient-estimated-nutrition"
+            >
+              {t('foodPhotoEstimate.ingredients.estimatedNutrition', {
+                defaultValue:
+                  'Not in the food database · nutrition estimated by AI',
+              })}
+            </Text>
+          ) : null}
           {row.estimatedHidden ? (
             <Text
               className="text-text-secondary text-xs italic mt-0.5"

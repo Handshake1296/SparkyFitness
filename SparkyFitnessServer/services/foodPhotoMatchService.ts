@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { log } from '../config/logging.js';
+import { addSpanEvent, withSpan } from '../config/telemetry.js';
 import {
   findFoodMatchCandidates,
   type FoodMatchCandidateRow,
@@ -364,7 +365,25 @@ async function matchItems(
         // after an already slow vision call.
         for (const term of providerTermsFor(item.terms)) {
           try {
-            const hit = await lookupFoodFromProviders(userId, term, providers);
+            const hit = await withSpan(
+              'food_photo.match.provider_lookup',
+              { 'food.search_term': term },
+              async (span) => {
+                const found = await lookupFoodFromProviders(
+                  userId,
+                  term,
+                  providers
+                );
+                span.setAttributes({
+                  'food.provider.found': Boolean(found.food),
+                  'food.provider.source': found.source,
+                  ...(found.failed_providers?.length
+                    ? { 'food.provider.failed': found.failed_providers }
+                    : {}),
+                });
+                return found;
+              }
+            );
             if (!hit.food) continue;
             const match = toProviderMatch(
               hit.food,
@@ -430,7 +449,46 @@ async function attachFoodMatches(
 ): Promise<FoodPhotoEstimateResponse> {
   const items = estimate.items ?? [];
   if (items.length === 0) return estimate;
+  return withSpan(
+    'food_photo.match',
+    { 'food_photo.match.item_count': items.length },
+    async (span) => {
+      const enriched = await attachMatchesToItems(userId, estimate, items);
+      const summary = enriched.match_summary;
+      span.setAttributes({
+        'food_photo.match.matched_count': summary?.matched_count ?? 0,
+        'food_photo.match.own_food_count': summary?.own_food_count ?? 0,
+      });
+      // One event per ingredient: what was searched and what it found.
+      for (const item of enriched.items) {
+        addSpanEvent('food_photo.match.ingredient', {
+          'food.name': item.name,
+          'food.search_terms': searchTermsFor(item),
+          'food.grams': item.estimated_grams,
+          'food.match.found': Boolean(item.match),
+          'food.match.name': item.match?.food_name,
+          'food.match.source': item.match?.match_source,
+          'food.match.provider': item.match?.provider_type,
+          'food.match.score': item.match?.match_score,
+          'food.match.own_food': item.match?.is_own_food,
+          'food.match.gram_convertible': item.match?.gram_convertible,
+          'food.match.preselected': item.preselect_match ?? false,
+        });
+      }
+      log(
+        'info',
+        `[Food photo] Food lookup: ${summary?.matched_count ?? 0} of ${enriched.items.length} ingredient(s) matched (${summary?.own_food_count ?? 0} from the person's own foods).`
+      );
+      return enriched;
+    }
+  );
+}
 
+async function attachMatchesToItems(
+  userId: string,
+  estimate: FoodPhotoEstimateResponse,
+  items: FoodPhotoEstimateItem[]
+): Promise<FoodPhotoEstimateResponse> {
   const withIds: (FoodPhotoEstimateItem & { item_id: string })[] = items.map(
     (item) => ({ ...item, item_id: item.item_id ?? randomUUID() })
   );

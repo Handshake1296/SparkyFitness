@@ -79,7 +79,7 @@ A readable barcode is looked up first and does not use an AI model. After that a
 | **With scale** | No saved meal matched and there is a weight  | The fast vision service names the foods and how they were prepared, and gives search terms for your food databases. The weight comes from the scale and is split across the foods                   |
 | **Estimated**  | No saved meal matched and there is no weight | The vision service lists each component with an estimated weight and looks each one up                                                                                                              |
 
-**With scale** needs every food to be found in your databases with usable nutrition, and a model that is sure of what it sees. Otherwise the regular vision service estimates the photo and is told the weight.
+**With scale** needs a model that is sure of what it sees. The weight of every food comes from the scale. Its nutrition comes from your databases; a food that is not found there gets the model's own typical values instead, and is marked **Not in the food database · nutrition estimated by AI** so you can check it or pick a food. The same mark appears in every route on a food whose numbers are the AI's own.
 
 **Without a scale.** Sparky first names a size reference in the photo, such as the plate or a fork, and then lists each component with its own weight. Components you cannot see, such as frying oil or a cream sauce, are marked **Not visible in the photo · estimated**. Each component is looked up in your food databases, and a good match fills in its nutrition, so you correct one weight instead of the whole meal. A short note in **Description**, such as "large plate, cream sauce, ate half", makes the estimate much closer.
 

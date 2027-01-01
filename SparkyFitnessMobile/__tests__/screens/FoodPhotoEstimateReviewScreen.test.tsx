@@ -183,6 +183,45 @@ describe('FoodPhotoEstimateReviewScreen', () => {
     );
   });
 
+  it('marks an ingredient whose nutrition no stored food stands behind', () => {
+    const estimate = buildEstimate();
+    const grounded = {
+      ...estimate.items[0]!,
+      name: 'Blueberries',
+      match: {
+        food_id: '11111111-1111-4111-8111-111111111111',
+        variant_id: '22222222-2222-4222-8222-222222222222',
+        food_name: 'Blueberries',
+        brand: null,
+        serving_size: 100,
+        serving_unit: 'g',
+        match_score: 1,
+        match_source: 'exact_name' as const,
+        is_own_food: true,
+        gram_convertible: true,
+        scaled: {
+          calories_kcal: 57,
+          protein_g: 0.7,
+          carbs_g: 14,
+          fat_g: 0.3,
+          fiber_g: 2.4,
+          sugar_g: 10,
+        },
+      },
+      preselect_match: true,
+    };
+    estimate.items.push(grounded);
+    const screen = renderScreen(estimate);
+
+    // Only the yogurt, which the food database does not know.
+    expect(
+      screen.getAllByTestId('ingredient-estimated-nutrition')
+    ).toHaveLength(1);
+    expect(screen.getByTestId('estimated-nutrition-summary')).toHaveTextContent(
+      /^1 ingredient.* not in the food database/
+    );
+  });
+
   it('shows none of them for an estimate without them', () => {
     const screen = renderScreen(buildEstimate());
     expect(screen.queryByTestId('estimate-measured-weight')).toBeNull();

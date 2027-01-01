@@ -90,7 +90,7 @@ import { setPendingActionTagSelection } from '../../services/actionTagSelection'
 import { setPendingContainerLinkSelection } from '../../services/waterContainerLinkSelection';
 import { isFoodSelectionMode } from '../../utils/foodPickerMode';
 import { BarcodeField } from './BarcodeField';
-import { LabelScanScale } from './LabelScanScale';
+import { ScaleQuantity } from '../../components/ScaleQuantity';
 import {
   FOOD_VARIANT_FIELDS,
   hasFoodFormChanges,
@@ -1337,7 +1337,7 @@ export function CreateFoodMode({
                 </Text>
               </View>
               {params.labelScanSource ? (
-                <LabelScanScale
+                <ScaleQuantity
                   unit={formServingUnit}
                   onUseQuantity={(value) => {
                     setQuantityText(String(value));

@@ -149,6 +149,7 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
     totals,
     totalGrams,
     matchedCount,
+    estimatedCount,
     hasCompleteGrams,
     dispatch,
   } = useFoodPhotoIngredientDraft(estimate.items);
@@ -872,6 +873,18 @@ const FoodPhotoEstimateReviewScreen: React.FC<Props> = ({
             {t('foodPhotoEstimate.match.matchedCount', {
               defaultValue: '{{count}} ingredients matched to your foods',
               count: matchedCount,
+            })}
+          </Text>
+        ) : null}
+        {estimatedCount > 0 ? (
+          <Text
+            className="text-text-warning text-xs font-medium mb-3"
+            testID="estimated-nutrition-summary"
+          >
+            {t('foodPhotoEstimate.match.estimatedCount', {
+              defaultValue:
+                '{{count}} ingredients are not in the food database. Their nutrition is an AI estimate.',
+              count: estimatedCount,
             })}
           </Text>
         ) : null}

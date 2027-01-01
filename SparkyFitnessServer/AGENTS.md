@@ -1,6 +1,6 @@
 # AGENTS.md
 
-_Last updated: 2026-12-26_
+_Last updated: 2027-01-01_
 
 SparkyFitness Server is the backend API package for the SparkyFitness monorepo. Use this file as the primary guide for work inside `SparkyFitnessServer/`.
 
@@ -256,6 +256,14 @@ When searching, ignore noisy/generated directories unless you explicitly need th
 - Never use `console.error` (or other `console.*`) in application code
 - Exception: fatal boot diagnostics in `index.ts` and `utils/preflightChecks.ts` print with `console.error` (alongside `log('error', ...)`), because `log()` is suppressed at `SILENT` and the operator must still see why the server refused to start
 - `SPARKY_FITNESS_LOG_LEVEL` controls verbosity (`DEBUG`, `INFO`, `WARN`, `ERROR`, `SILENT`)
+
+### Telemetry (OpenTelemetry)
+
+- Export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` (or a per-signal endpoint) is set; `config/telemetrySdk.ts` starts it from `index.ts` (OTLP http/protobuf, traces and logs) and `utils/gracefulShutdown.ts` flushes it
+- Application code uses only `config/telemetry.ts`: `withSpan(name, attributes, fn)` for a unit of work, `annotateSpan` / `addSpanEvent` / `failSpan` for the active span. All are no-ops without the SDK, so never check whether export is on
+- `log()` is the log export: every line at `INFO` and above becomes a log record carrying the active trace (`DEBUG` only when the console level is `DEBUG`). Do not add a second logger
+- Say on the span why a step was or was not used (`food_photo.fast.outcome`), not only that it ran. Never put pictures, prompts, AI answers, keys or tokens in attributes, events or log lines
+- Traced today: every `dispatchAiRequest` / `dispatchOpenRouterDecision` call (`ai/providerDispatch.ts`) and the food-photo workflow (`food_photo.request` → `scale.read`, `food_photo.estimate` → one span per route → `food_photo.match`). Covered by `tests/telemetry.test.ts` and `tests/foodPhotoRouterService.test.ts`
 
 ### Database and RLS
 

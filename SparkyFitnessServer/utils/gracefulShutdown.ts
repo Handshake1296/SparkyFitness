@@ -2,6 +2,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import cron from 'node-cron';
 import { log } from '../config/logging.js';
+import { shutdownTelemetry } from '../config/telemetrySdk.js';
 import { endPool } from '../db/poolManager.js';
 import {
   releaseRunningProviderSyncs,
@@ -271,7 +272,9 @@ export function installShutdownHandlers(
         log('error', 'Graceful shutdown failed:', error);
         return 1;
       })
-      .then((code) => {
+      .then(async (code) => {
+        // Last, so the shutdown's own log lines are exported too.
+        await shutdownTelemetry();
         // eslint-disable-next-line n/no-process-exit
         process.exit(exitCode ?? code);
       });

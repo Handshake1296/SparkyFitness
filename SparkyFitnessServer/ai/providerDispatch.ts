@@ -8,6 +8,7 @@ import {
 import convert from 'heic-convert';
 import sharp from 'sharp';
 import { log } from '../config/logging.js';
+import { annotateSpan, failSpan, withSpan } from '../config/telemetry.js';
 import {
   getDefaultModel,
   getDefaultVisionModel,
@@ -1592,7 +1593,100 @@ export function extractJsonCandidate(text: string): unknown {
   throw new Error('No JSON structure found');
 }
 
+const MAX_TRACED_ERROR_CHARS = 500;
+
+/**
+ * One span and one log line per AI call: provider, model, what was asked for
+ * (schema name, image count, prompt size), how it ended and how long it took.
+ * Prompts, images, answers and keys are never recorded.
+ */
+async function traceAiCall(
+  info: {
+    operation: 'chat' | 'decision';
+    provider: ProviderConfig;
+    schemaName?: string;
+    imageCount: number;
+    promptChars: number;
+    temperature?: number;
+  },
+  run: () => Promise<DispatchResult>
+): Promise<DispatchResult> {
+  const service = info.provider.service_type;
+  const model = info.provider.model_name || service;
+  return withSpan(
+    `${info.operation} ${model}`,
+    {
+      'gen_ai.operation.name': info.operation,
+      'gen_ai.provider.name': service,
+      ...(info.provider.model_name
+        ? { 'gen_ai.request.model': info.provider.model_name }
+        : {}),
+      ...(info.temperature !== undefined
+        ? { 'gen_ai.request.temperature': info.temperature }
+        : {}),
+      ...(info.schemaName ? { 'sparky.ai.schema_name': info.schemaName } : {}),
+      'sparky.ai.image_count': info.imageCount,
+      'sparky.ai.prompt_chars': info.promptChars,
+    },
+    async (span) => {
+      const startedAt = Date.now();
+      const result = await run();
+      const durationMs = Date.now() - startedAt;
+      const label = `${service}/${model}${info.schemaName ? ` ${info.schemaName}` : ''}`;
+      if (result.ok) {
+        span.setAttributes({
+          'sparky.ai.outcome': 'ok',
+          'sparky.ai.response_chars': result.text.length,
+        });
+        log('info', `[AI] ${label}: ok in ${durationMs} ms`);
+      } else {
+        const detail = result.detail.slice(0, MAX_TRACED_ERROR_CHARS);
+        span.setAttributes({
+          'sparky.ai.outcome': result.category,
+          'error.type': result.category,
+          'sparky.ai.error_detail': detail,
+          ...(result.status !== undefined
+            ? { 'http.response.status_code': result.status }
+            : {}),
+        });
+        failSpan(result.category);
+        log(
+          'warn',
+          `[AI] ${label}: ${result.category} after ${durationMs} ms: ${detail}`
+        );
+      }
+      return result;
+    }
+  );
+}
+
 export async function dispatchOpenRouterDecision(input: {
+  provider: ProviderConfig;
+  state: string;
+  images?: DispatchImage[];
+  questions: Record<
+    string,
+    {
+      type: 'choice' | 'noul';
+      instructions: string;
+      criteria?: Record<string, string>;
+    }
+  >;
+  timeoutMs: number;
+}): Promise<DispatchResult> {
+  return traceAiCall(
+    {
+      operation: 'decision',
+      provider: input.provider,
+      schemaName: Object.keys(input.questions).join('+'),
+      imageCount: input.images?.length ?? 0,
+      promptChars: input.state.length,
+    },
+    () => performOpenRouterDecision(input)
+  );
+}
+
+async function performOpenRouterDecision(input: {
   provider: ProviderConfig;
   state: string;
   images?: DispatchImage[];
@@ -1668,6 +1762,20 @@ export async function dispatchOpenRouterDecision(input: {
 export async function dispatchAiRequest(
   req: DispatchRequest
 ): Promise<DispatchResult> {
+  return traceAiCall(
+    {
+      operation: 'chat',
+      provider: req.provider,
+      schemaName: req.schemaName,
+      imageCount: req.images?.length ?? 0,
+      promptChars: typeof req.prompt === 'string' ? req.prompt.length : 0,
+      temperature: req.temperature,
+    },
+    () => performAiRequest(req)
+  );
+}
+
+async function performAiRequest(req: DispatchRequest): Promise<DispatchResult> {
   const { provider, prompt, jsonSchema, schemaName, parseJson } = req;
   if (provider.model_type === 'decision') {
     return {
@@ -1767,6 +1875,8 @@ export async function dispatchAiRequest(
       ? getDefaultVisionModel(serviceType)
       : getDefaultModel(serviceType));
   const sessionId = req.sessionId?.trim() || randomUUID();
+  // The model actually sent, which is a default when the service names none.
+  annotateSpan({ 'gen_ai.request.model': model });
 
   const toolName = schemaName ?? DEFAULT_SCHEMA_NAME;
 

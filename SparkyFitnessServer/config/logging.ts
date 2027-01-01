@@ -1,3 +1,5 @@
+import { emitLogRecord } from './telemetry.js';
+
 // Define logging levels
 const LOG_LEVELS = {
   DEBUG: 0,
@@ -6,22 +8,29 @@ const LOG_LEVELS = {
   ERROR: 3,
   SILENT: 4,
 };
+type LogLevelName = keyof typeof LOG_LEVELS;
 // Log level from the environment. An unset, empty, or invalid
 // SPARKY_FITNESS_LOG_LEVEL fails closed to INFO: debug logging can serialize
 // full health payloads (GPS tracks, heart-rate series), so it must be an
 // explicit opt-in, never the result of a missing variable or a typo. `??`
 // rather than `||` because DEBUG's threshold is the falsy 0.
 const currentLogLevel =
-  // @ts-expect-error TS(2538): Type 'undefined' cannot be used as an index type.
-  LOG_LEVELS[process.env.SPARKY_FITNESS_LOG_LEVEL?.trim().toUpperCase()] ??
-  LOG_LEVELS.INFO;
+  LOG_LEVELS[
+    process.env.SPARKY_FITNESS_LOG_LEVEL?.trim().toUpperCase() as LogLevelName
+  ] ?? LOG_LEVELS.INFO;
+// With OTLP log export on, INFO and above are exported even when the console
+// is quieter (the Docker default is ERROR), so a trace has its log lines.
+// DEBUG stays tied to the console level, for the reason given above.
+const exportLogLevel = Math.min(currentLogLevel, LOG_LEVELS.INFO);
 // Custom logger function
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function log(level: any, message: any, ...args: any[]) {
-  // @ts-expect-error TS(7053): Element implicitly has an 'any' type because expre... Remove this comment to see the full error message
-  if (LOG_LEVELS[level.toUpperCase()] >= currentLogLevel) {
+function log(level: string, message: unknown, ...args: unknown[]) {
+  const levelName = level.toUpperCase();
+  const threshold = LOG_LEVELS[levelName as LogLevelName] as number | undefined;
+  if (threshold === undefined) return;
+  if (threshold >= exportLogLevel) emitLogRecord(levelName, message, args);
+  if (threshold >= currentLogLevel) {
     const timestamp = new Date().toISOString();
-    switch (level.toUpperCase()) {
+    switch (levelName) {
       case 'DEBUG':
         console.debug(`[${timestamp}] [DEBUG] ${message}`, ...args);
         break;

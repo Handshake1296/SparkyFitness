@@ -20,6 +20,7 @@ import labelScanService, {
   type LabelScanErrorCategory,
 } from '../services/labelScanService.js';
 import { estimateFoodPhotoWithRouting } from '../services/foodPhotoRouterService.js';
+import { annotateSpan, withSpan } from '../config/telemetry.js';
 import {
   readLiveScaleWeight,
   withWeightSource,
@@ -1066,25 +1067,6 @@ router.post(
       }
     }
 
-    // The kitchen scale is read for every photo of the person's own diary
-    // unless a weight was typed or the client asked not to.
-    let liveScale: LiveScaleWeight | null = null;
-    if (
-      !scaleGrams &&
-      use_live_scale !== false &&
-      !textOnlyMode &&
-      req.authenticatedUserId === req.userId
-    ) {
-      liveScale = await readLiveScaleWeight(() =>
-        resolveIsAdmin(req.user, req.authenticatedUserId)
-      );
-      if (liveScale?.grams !== undefined) {
-        scaleGrams = liveScale.grams;
-        weightSlot = `${liveScale.grams} g`;
-        weightSource = 'live_scale';
-      }
-    }
-
     // ARKit table-plane scale (#3131): optional, validated strictly so a
     // malformed client value is rejected instead of reaching the prompt.
     let parsedScaleContext: FoodPhotoScaleContext | undefined;
@@ -1130,18 +1112,53 @@ router.post(
         typeof barcode === 'string'
           ? parseBarcodeParam(barcode)?.barcode
           : undefined;
-      const result = await estimateFoodPhotoWithRouting({
-        images: photoImages,
-        userId: req.userId,
-        actorUserId: req.authenticatedUserId,
-        actorIsAdmin: isAdmin,
-        barcode: parsedBarcode,
-        description:
-          typeof description === 'string' ? description.trim() : undefined,
-        scaleGrams,
-        weightSlot,
-        scaleContext: parsedScaleContext,
-      });
+      // One trace for the whole request: the scale read, then the estimate.
+      const { result, liveScale } = await withSpan(
+        'food_photo.request',
+        {
+          'food_photo.entrypoint': 'api',
+          'food_photo.weight_entered': scaleGrams !== undefined,
+        },
+        async () => {
+          // The kitchen scale is read for every photo of the person's own
+          // diary unless a weight was typed or the client asked not to.
+          let scale: LiveScaleWeight | null = null;
+          if (
+            !scaleGrams &&
+            use_live_scale !== false &&
+            !textOnlyMode &&
+            req.authenticatedUserId === req.userId
+          ) {
+            scale = await readLiveScaleWeight(async () => isAdmin);
+            if (scale?.grams !== undefined) {
+              scaleGrams = scale.grams;
+              weightSlot = `${scale.grams} g`;
+              weightSource = 'live_scale';
+            }
+          }
+          annotateSpan({
+            'food_photo.weight_source':
+              scaleGrams === undefined ? 'none' : weightSource,
+          });
+          return {
+            liveScale: scale,
+            result: await estimateFoodPhotoWithRouting({
+              images: photoImages,
+              userId: req.userId,
+              actorUserId: req.authenticatedUserId,
+              actorIsAdmin: isAdmin,
+              barcode: parsedBarcode,
+              description:
+                typeof description === 'string'
+                  ? description.trim()
+                  : undefined,
+              scaleGrams,
+              weightSlot,
+              scaleContext: parsedScaleContext,
+            }),
+          };
+        }
+      );
       if (result.success) {
         // Tells the client which measured weight the estimate rests on, so it
         // can show "scale · 312 g used" next to the route.

@@ -5,6 +5,7 @@ import { loadSecrets } from './utils/secretLoader.js';
 import { runPreflightChecks } from './utils/preflightChecks.js';
 import { configureOutboundHttp } from './utils/outboundHttp.js';
 import { configureOutboundProxy } from './utils/outboundProxy.js';
+import { startTelemetry } from './config/telemetrySdk.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -12,6 +13,18 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 loadSecrets();
 configureOutboundHttp();
 configureOutboundProxy();
+
+// After dotenv: the exporters read OTEL_EXPORTER_OTLP_* when they are built.
+try {
+  const signals = startTelemetry();
+  if (signals.traces || signals.logs) {
+    console.log(
+      `OpenTelemetry export enabled (traces: ${signals.traces}, logs: ${signals.logs}).`
+    );
+  }
+} catch (error) {
+  console.error('OpenTelemetry could not be started; continuing.', error);
+}
 
 try {
   runPreflightChecks();

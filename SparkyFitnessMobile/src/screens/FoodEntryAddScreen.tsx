@@ -35,6 +35,7 @@ import { useCSSVariable } from 'uniwind';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import Icon from '../components/Icon';
 import StepperInput from '../components/StepperInput';
+import { ScaleQuantity } from '../components/ScaleQuantity';
 import MarkdownNotesField from '../components/MarkdownNotesField';
 import { NoteMarkdown } from '../components/NoteMarkdown';
 import { externalFoodImage, usableFoodImages } from '../utils/foodImages';
@@ -3204,6 +3205,18 @@ const FoodEntryAddScreen: React.FC<FoodEntryAddScreenProps> = ({
               </Text>
             )}
           </View>
+          {/* Any food can be weighed; a scanned one is usually on the scale,
+              so it also says when its unit cannot be filled from it. */}
+          {!quantityLocked ? (
+            <ScaleQuantity
+              unit={displayValues.servingUnit}
+              quiet={!route.params.barcodeLookup}
+              onUseQuantity={(value) => {
+                setQuantityEdited(true);
+                setQuantityText(String(value));
+              }}
+            />
+          ) : null}
           <View className="flex-row items-center mt-2">
             <Text className="text-text-secondary text-sm">
               {formatLocalizedNumber(servings, { maximumFractionDigits: 1 })}{' '}

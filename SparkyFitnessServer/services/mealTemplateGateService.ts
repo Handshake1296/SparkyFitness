@@ -9,7 +9,9 @@ import {
   type FoodPhotoEstimateMacros,
   type FoodPhotoEstimateResponse,
 } from '@workspace/shared';
+import type { Attributes } from '@opentelemetry/api';
 import { log } from '../config/logging.js';
+import { annotateSpan } from '../config/telemetry.js';
 import {
   dispatchAiRequest,
   dispatchOpenRouterDecision,
@@ -310,21 +312,27 @@ function parseGateResult(value: unknown): FoodPhotoTemplateGateResult | null {
   };
 }
 
+/** Says on the trace why no saved meal stands in for the estimate. */
+function noTemplate(outcome: string, attributes: Attributes = {}): null {
+  annotateSpan({ 'food_photo.template.outcome': outcome, ...attributes });
+  return null;
+}
+
 export async function estimateFromMealTemplate(
   input: MealTemplateGateInput
 ): Promise<FoodPhotoEstimateResponse | null> {
-  if (input.images.length === 0) return null;
+  if (input.images.length === 0) return noTemplate('no_image');
 
   try {
     const pointer = await chatRepository.getGateAiServiceSetting(
       input.actorUserId
     );
-    if (!pointer) return null;
+    if (!pointer) return noTemplate('no_gate_model');
     const providerSetting = await chatRepository.getAiServiceSettingForBackend(
       pointer.id,
       input.actorUserId
     );
-    if (!providerSetting) return null;
+    if (!providerSetting) return noTemplate('no_gate_model');
 
     const topMeals = await mealRepository.getTopMeals(input.userId, 16);
     const recentMeals = await mealRepository.getRecentMeals(input.userId, 16);
@@ -335,7 +343,11 @@ export async function estimateFromMealTemplate(
       }
     }
     const candidateRows = [...candidates.values()].slice(0, MAX_CANDIDATES);
-    if (candidateRows.length === 0) return null;
+    if (candidateRows.length === 0) return noTemplate('no_saved_meals');
+
+    annotateSpan({
+      'food_photo.template.candidate_count': candidateRows.length,
+    });
 
     const candidateSummary = candidateRows.map((meal) => ({
       id: meal.id,
@@ -430,18 +442,20 @@ export async function estimateFromMealTemplate(
         'warn',
         `[Food photo] Meal template gate failed (${result.category}); using vision estimate.`
       );
-      return null;
+      return noTemplate('ai_failed');
     }
     let gateResult: FoodPhotoTemplateGateResult | null = null;
     if (provider.model_type === 'decision') {
-      if (!isRecord(result.json) || !isRecord(result.json.answers)) return null;
+      if (!isRecord(result.json) || !isRecord(result.json.answers)) {
+        return noTemplate('answer_rejected');
+      }
       const { meal, modified, portion } = result.json.answers;
       if (
         !isRecord(meal) ||
         !isRecord(modified) ||
         !isRecord(meal.probabilities)
       )
-        return null;
+        return noTemplate('answer_rejected');
       const selectedIndex =
         typeof meal.choice === 'string' && /^meal_\d+$/.test(meal.choice)
           ? Number(meal.choice.slice(5))
@@ -489,7 +503,7 @@ export async function estimateFromMealTemplate(
         modificationProbability < 0 ||
         modificationProbability > 1
       )
-        return null;
+        return noTemplate('answer_rejected');
       gateResult = {
         meal_id: selected.id,
         confidence,
@@ -500,32 +514,45 @@ export async function estimateFromMealTemplate(
     } else {
       gateResult = parseGateResult(result.json);
     }
-    if (
-      !gateResult ||
-      !gateResult.meal_id ||
-      gateResult.confidence < MEAL_TEMPLATE_GATE_MIN_CONFIDENCE ||
-      gateResult.has_modification ||
-      !candidates.has(gateResult.meal_id)
-    ) {
-      return null;
+    if (!gateResult) return noTemplate('answer_rejected');
+    const gate = {
+      'food_photo.template.confidence': gateResult.confidence,
+      'food_photo.template.modified': gateResult.has_modification,
+    };
+    if (!gateResult.meal_id) return noTemplate('no_meal_recognised', gate);
+    if (gateResult.confidence < MEAL_TEMPLATE_GATE_MIN_CONFIDENCE) {
+      return noTemplate('low_confidence', gate);
+    }
+    if (gateResult.has_modification) return noTemplate('meal_modified', gate);
+    if (!candidates.has(gateResult.meal_id)) {
+      return noTemplate('unknown_meal', gate);
     }
 
     const selectedMeal = await mealRepository.getMealById(
       gateResult.meal_id,
       input.userId
     );
-    if (!selectedMeal || selectedMeal.id !== gateResult.meal_id) return null;
-    return buildTemplateEstimate(
+    if (!selectedMeal || selectedMeal.id !== gateResult.meal_id) {
+      return noTemplate('meal_not_found', gate);
+    }
+    const estimate = buildTemplateEstimate(
       selectedMeal,
       input.scaleGrams,
       gateResult.portion_factor
     );
+    if (!estimate) return noTemplate('meal_not_usable', gate);
+    annotateSpan({
+      ...gate,
+      'food_photo.template.outcome': 'matched',
+      'food_photo.template.meal': estimate.meal_summary,
+    });
+    return estimate;
   } catch (error) {
     log(
       'warn',
       '[Food photo] Meal template gate failed; using vision estimate.',
       error
     );
-    return null;
+    return noTemplate('error');
   }
 }

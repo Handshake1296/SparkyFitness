@@ -30,6 +30,7 @@ import {
   todayInZone,
   userHourMinute,
   MEAL_SERVING_UNIT_DEFAULT,
+  isNutritionEstimated,
   type FoodPhotoEstimateResponse,
   type FoodPhotoLogItem,
   type FoodPhotoLogRequest,
@@ -775,6 +776,17 @@ export const FoodPhotoEstimateToolUI: ToolCallMessagePartComponent<
                               {t(
                                 'ai.foodPhotoEstimateToolUI.matched',
                                 '✓ Matched'
+                              )}
+                            </Badge>
+                          )}
+                          {isNutritionEstimated(row) && (
+                            <Badge
+                              variant="secondary"
+                              className="text-[10px] px-1 py-0 bg-amber-500/15 text-amber-700 dark:text-amber-400 border-0"
+                            >
+                              {t(
+                                'ai.foodPhotoEstimateToolUI.estimated',
+                                '⚠ Not in food database · AI estimate'
                               )}
                             </Badge>
                           )}
