@@ -22923,6 +22923,7 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
         { t: '2026-12-10T14:01:00.000Z', bpm: 120 },
         { t: '2026-12-10T14:01:30.000Z', bpm: 125 },
       ];
+      const receivedAtMs = Date.now();
       await act(async () => {
         fire('onHeartRateBatch', {
           clientId: 'orphan-chunk-1',
@@ -22934,9 +22935,13 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
           chunkGroupId: 'orphan-group',
           chunkIndex: 1,
           chunkCount: 2,
+          receivedAtMs,
         });
       });
 
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2_000);
+      });
       await waitFor(() => {
         expect(mockAckHeartRateBatches).toHaveBeenCalledWith([
           'orphan-chunk-1',
@@ -22944,15 +22949,17 @@ describe('useWatchWorkoutBridge detached direct-watch telemetry fallback', () =>
       });
       expect(mockAttachTelemetry).not.toHaveBeenCalled();
 
-      // Still held before the 2-minute timeout expires.
+      // Include time already advanced by waitFor, then stop 1 ms before expiry.
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(119_000);
+        await jest.advanceTimersByTimeAsync(
+          receivedAtMs + 119_999 - Date.now()
+        );
       });
       expect(mockAttachTelemetry).not.toHaveBeenCalled();
 
       // Reaching 120s releases the incomplete group and attaches the received partial telemetry.
       await act(async () => {
-        await jest.advanceTimersByTimeAsync(1_000);
+        await jest.advanceTimersByTimeAsync(1);
       });
       await waitFor(() => {
         expect(mockAttachTelemetry).toHaveBeenCalledWith(
