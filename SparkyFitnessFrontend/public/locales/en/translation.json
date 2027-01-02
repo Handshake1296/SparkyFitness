@@ -3108,7 +3108,7 @@
       "requestTimeout": {
         "label": "Request timeout (seconds)",
         "placeholder": "Default",
-        "description": "How long to wait for this service to answer one request of a scan or other one-shot AI feature (chat replies keep their own five minute limit). Leave empty for the default (90 seconds, or 5 minutes for a service on your own URL). Raise it for a slow model; {{min}} to {{max}} seconds."
+        "description": "How long to wait for this service to answer one request of a scan or other one-shot AI feature (chat replies keep their own five minute limit). Leave empty for the default (90 seconds, or 5 minutes for a service on your own URL; for a food photo, 10 seconds for saved-meal matching and 30 for fast vision). Raise it for a slow model; {{min}} to {{max}} seconds."
       }
     },
     "apiKeyManagement": {

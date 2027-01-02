@@ -537,7 +537,7 @@ export const ServiceForm = ({
         <p className="text-xs text-muted-foreground mt-1">
           {t(
             'settings.aiService.requestTimeout.description',
-            'How long to wait for this service to answer one request. Leave empty for the default (90 seconds, or 5 minutes for a service on your own URL). Raise it for a slow model; {{min}} to {{max}} seconds.',
+            'How long to wait for this service to answer one request. Leave empty for the default (90 seconds, or 5 minutes for a service on your own URL; for a food photo, 10 seconds for saved-meal matching and 30 for fast vision). Raise it for a slow model; {{min}} to {{max}} seconds.',
             {
               min: AI_REQUEST_TIMEOUT_MIN_SECONDS,
               max: AI_REQUEST_TIMEOUT_MAX_SECONDS,

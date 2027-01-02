@@ -31,7 +31,8 @@ import {
   type FoodPhotoTemplateGateResult,
 } from './foodPhotoTemplateGateSchema.js';
 
-const GATE_TIMEOUT_MS = 10_000;
+/** Used when the service has no request timeout of its own. */
+const GATE_DEFAULT_TIMEOUT_MS = 10_000;
 /** Saved meals a conversation model is asked to compare the photo with. */
 const MAX_CANDIDATES = 30;
 /**
@@ -609,7 +610,7 @@ async function estimateWithDecisionModel(
           }
         : {}),
     },
-    timeoutMs: GATE_TIMEOUT_MS,
+    defaultTimeoutMs: GATE_DEFAULT_TIMEOUT_MS,
   });
   if (!result.ok) return gateFailed(result.category);
 
@@ -685,7 +686,7 @@ async function estimateWithConversationModel(
     images: input.images,
     jsonSchema: FOOD_PHOTO_TEMPLATE_GATE_SCHEMA,
     schemaName: 'meal_template_gate',
-    maxTimeoutMs: GATE_TIMEOUT_MS,
+    defaultTimeoutMs: GATE_DEFAULT_TIMEOUT_MS,
     temperature: 0,
   });
   if (!result.ok) return gateFailed(result.category);

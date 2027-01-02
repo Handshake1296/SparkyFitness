@@ -46,7 +46,7 @@ Press **Add New AI Service** and fill the form.
 | Reasoning effort | OpenAI models that support it: **Low**, **Medium (recommended)**, **High**, **Extra high**, **Maximum** |
 | Chat Tool Set | Self-hosted types only: **Full (all tools)** or **Core (faster, fewer tools)** |
 | Show this configuration in the Voice list | Tick only if the model accepts audio files |
-| Request timeout (seconds) | 30 to 1800. Empty means the default: 90 seconds, or 5 minutes for a service on your own URL |
+| Request timeout (seconds) | 30 to 1800. Empty means the default: 90 seconds, or 5 minutes for a service on your own URL. For a food photo the default is 10 seconds for saved-meal matching and 30 for fast vision. A value you enter applies to every step that uses this provider |
 | System Prompt (Additional Instructions) | Extra instructions added to every chat |
 | Enable configuration | The provider is on and can be picked for chat |
 

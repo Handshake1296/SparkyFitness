@@ -110,14 +110,14 @@ describe('estimateFromMealTemplate', () => {
     });
   });
 
-  it('accepts a confident candidate, caps the gate call, and scales a weighed portion', async () => {
+  it('accepts a confident candidate, keeps the default wait short, and scales a weighed portion', async () => {
     const estimate = await estimateFromMealTemplate({
       ...input,
       scaleGrams: 250,
     });
 
     expect(dispatchAiRequest).toHaveBeenCalledWith(
-      expect.objectContaining({ maxTimeoutMs: 10_000 })
+      expect.objectContaining({ defaultTimeoutMs: 10_000 })
     );
     expect(estimate?.route).toBe('template');
     expect(estimate?.matched_meal).toEqual({

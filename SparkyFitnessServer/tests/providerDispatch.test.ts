@@ -2715,6 +2715,51 @@ describe('dispatchAiRequest — default request timeout', () => {
     expect(timeoutSpy).toHaveBeenCalledWith(2_000);
   });
 
+  it.each([
+    ['openai', undefined, 30_000],
+    // A self-hosted service does not stretch a short default either.
+    ['openai_compatible', undefined, 30_000],
+    ['openai', 120, 120_000],
+  ])(
+    'a short call default for %s gives way to a service timeout of %s s',
+    async (serviceType, own, expected) => {
+      mockFetch(openAiBody(JSON.stringify(SAMPLE)));
+      await dispatchAiRequest(
+        baseRequest({
+          provider: makeProvider({
+            service_type: serviceType,
+            custom_url: 'http://localhost:8080/v1',
+            request_timeout_seconds: own,
+          }),
+          networkPolicy: PRIVATE_NETWORK_POLICY,
+          defaultTimeoutMs: 30_000,
+        })
+      );
+      expect(timeoutSpy).toHaveBeenCalledWith(expected);
+    }
+  );
+
+  it.each([
+    [undefined, 10_000],
+    [45, 45_000],
+  ])(
+    'a decision request with a service timeout of %s s waits %s ms',
+    async (own, expected) => {
+      mockFetch({ answers: {} });
+      await dispatchOpenRouterDecision({
+        provider: makeProvider({
+          service_type: 'openrouter',
+          model_name: 'cloudflare/clef-2',
+          request_timeout_seconds: own,
+        }),
+        state: 'A green apple.',
+        questions: { fruit: { type: 'noul', instructions: 'A fruit?' } },
+        defaultTimeoutMs: 10_000,
+      });
+      expect(timeoutSpy).toHaveBeenCalledWith(expected);
+    }
+  );
+
   it('maxTimeoutMs caps a longer service timeout without extending a shorter one or the default', async () => {
     mockFetch(openAiBody(JSON.stringify(SAMPLE)));
     await dispatchAiRequest(

@@ -32,7 +32,8 @@ import { estimateFoodPhotoByBarcode } from './foodPhotoBarcodeService.js';
 import { estimateFromMealTemplate } from './mealTemplateGateService.js';
 import { FOOD_PHOTO_FAST_ROUTE_SCHEMA } from './foodPhotoFastRouteSchema.js';
 
-const FAST_ROUTE_TIMEOUT_MS = 30_000;
+/** Used when the service has no request timeout of its own. */
+const FAST_ROUTE_DEFAULT_TIMEOUT_MS = 30_000;
 const PER_100G_KEYS = [
   'calories_kcal',
   'protein_g',
@@ -254,7 +255,7 @@ async function estimateFastWithScale(
       images: input.images,
       jsonSchema: FOOD_PHOTO_FAST_ROUTE_SCHEMA,
       schemaName: 'food_photo_fast_route',
-      maxTimeoutMs: FAST_ROUTE_TIMEOUT_MS,
+      defaultTimeoutMs: FAST_ROUTE_DEFAULT_TIMEOUT_MS,
       temperature: 0,
     });
     if (!result.ok) return fastRouteSkipped('ai_failed', result.category);

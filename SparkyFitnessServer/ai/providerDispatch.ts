@@ -94,6 +94,8 @@ export interface DispatchRequest {
   temperature?: number;
   /** Default 90_000; 300_000 for custom-URL services (ollama, openai_compatible, custom). */
   timeoutMs?: number;
+  /** Replaces that default for this call; the service's own request timeout still wins. */
+  defaultTimeoutMs?: number;
   /** Optional upper bound on the resolved timeout; caps provider/default timeouts without extending them. */
   maxTimeoutMs?: number;
   /** Optional caller abort signal (e.g. server shutdown) to cancel in-flight fetches and retry waits. */
@@ -1495,7 +1497,13 @@ async function performOllama(
   }
 }
 
-function resolveTimeout(req: DispatchRequest, family: ProviderFamily): number {
+function resolveTimeout(
+  req: Pick<
+    DispatchRequest,
+    'provider' | 'timeoutMs' | 'defaultTimeoutMs' | 'maxTimeoutMs'
+  >,
+  family: ProviderFamily
+): number {
   let base: number;
   if (typeof req.timeoutMs === 'number') {
     base = req.timeoutMs;
@@ -1503,6 +1511,8 @@ function resolveTimeout(req: DispatchRequest, family: ProviderFamily): number {
     const own = req.provider.request_timeout_seconds;
     if (typeof own === 'number' && Number.isFinite(own) && own > 0) {
       base = Math.round(own * 1000);
+    } else if (req.defaultTimeoutMs !== undefined) {
+      base = req.defaultTimeoutMs;
     } else if (
       family === 'ollama' ||
       requiresCustomUrl(req.provider.service_type)
@@ -1672,7 +1682,9 @@ export async function dispatchOpenRouterDecision(input: {
       criteria?: Record<string, string>;
     }
   >;
-  timeoutMs: number;
+  /** As in `DispatchRequest`. */
+  timeoutMs?: number;
+  defaultTimeoutMs?: number;
 }): Promise<DispatchResult> {
   return traceAiCall(
     {
@@ -1699,7 +1711,9 @@ async function performOpenRouterDecision(input: {
       criteria?: Record<string, string>;
     }
   >;
-  timeoutMs: number;
+  /** As in `DispatchRequest`. */
+  timeoutMs?: number;
+  defaultTimeoutMs?: number;
 }): Promise<DispatchResult> {
   if (
     input.provider.service_type !== 'openrouter' ||
@@ -1754,7 +1768,7 @@ async function performOpenRouterDecision(input: {
         questions: input.questions,
       },
     },
-    input.timeoutMs
+    resolveTimeout(input, 'openai')
   );
   if ('error' in outcome) return outcome.error;
   return { ok: true, text: '', json: outcome.data };
