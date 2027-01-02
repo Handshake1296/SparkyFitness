@@ -712,6 +712,50 @@ async function findFoodMatchCandidates(
     client.release();
   }
 }
+/** An own food with its default variant, as `findFoodMatchCandidates` returns it. */
+export type OwnFoodRow = Omit<FoodMatchCandidateRow, 'query_key'>;
+
+/**
+ * The person's own foods, most often logged first, for a model that picks one
+ * from the whole library. Quick foods are left out as in every food search.
+ */
+async function getOwnFoodsByUsage(
+  userId: string,
+  limit: number
+): Promise<OwnFoodRow[]> {
+  const result = await withClient({ targetUserId: userId }, (client) =>
+    client.query(
+      `SELECT f.id AS food_id, f.name AS food_name, f.brand, f.user_id,
+              fv.id AS variant_id, fv.serving_size, fv.serving_unit,
+              fv.calories, fv.protein, fv.carbs, fv.fat,
+              fv.dietary_fiber, fv.sugars,
+              fv.saturated_fat, fv.polyunsaturated_fat,
+              fv.monounsaturated_fat, fv.trans_fat, fv.cholesterol,
+              fv.sodium, fv.potassium, fv.calcium, fv.iron,
+              fv.vitamin_a, fv.vitamin_c,
+              fv.caffeine_mg, fv.water_ml, fv.alcohol_g, fv.abv_percent,
+              fv.added_sugars,
+              usage.last_used
+         FROM foods f
+         JOIN food_variants fv ON fv.food_id = f.id AND fv.is_default = TRUE
+         LEFT JOIN (
+           SELECT fe.food_id, COUNT(*) AS times_logged,
+                  MAX(fe.entry_date) AS last_used
+             FROM food_entries fe
+            WHERE fe.user_id = $1 AND fe.food_id IS NOT NULL
+            GROUP BY fe.food_id
+         ) usage ON usage.food_id = f.id
+        WHERE f.user_id = $1
+          AND f.is_quick_food = FALSE
+        ORDER BY usage.times_logged DESC NULLS LAST,
+                 usage.last_used DESC NULLS LAST,
+                 f.name ASC, f.id ASC
+        LIMIT $2`,
+      [userId, limit]
+    )
+  );
+  return result.rows as OwnFoodRow[];
+}
 async function findFoodByBarcode(
   barcode: string,
   userId: string,
@@ -2641,6 +2685,7 @@ export { getFoodDeletionImpact };
 export { createFoodsInBulk };
 export { createFoodWithClient };
 export { findFoodMatchCandidates };
+export { getOwnFoodsByUsage };
 export type { BulkImportFoodData };
 export { getFoodsNeedingReview };
 export { clearUserIgnoredUpdate };
@@ -2649,6 +2694,7 @@ export { deleteFoodEntriesForUser };
 export default {
   createFoodWithClient,
   findFoodMatchCandidates,
+  getOwnFoodsByUsage,
   localizeFoodImagesInBackground,
   sanitizeGlycemicIndex,
   sanitizeNumeric,

@@ -60,7 +60,7 @@ Each provider is a row with **Edit Service** and **Delete Service**. Four select
 
 - **Chat configuration** picks the provider Sparky chat uses.
 - **Vision configuration** picks the provider that reads a food photo. **Same as Chat configuration** is the default.
-- **Fast vision configuration** picks the provider for photos that were weighed, and **Saved-meal matching configuration** the one that compares a photo with your saved meals. **Automatic** follows the vision provider. An OpenRouter decision model is offered only for saved-meal matching.
+- **Fast vision configuration** picks the provider for photos that were weighed, and **Saved-meal matching configuration** the one that compares a photo with your saved meals (a decision model also compares a weighed photo with your own foods). **Automatic** follows the vision provider. An OpenRouter decision model is offered only for saved-meal matching.
 - **Voice model**, in the Voice input card, picks the provider for transcripts.
 
 A note under the heading warns that not every model has been tested with every feature. Test your provider after you add it.

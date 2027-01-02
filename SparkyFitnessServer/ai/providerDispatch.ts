@@ -1680,7 +1680,8 @@ export async function dispatchOpenRouterDecision(input: {
       provider: input.provider,
       schemaName: Object.keys(input.questions).join('+'),
       imageCount: input.images?.length ?? 0,
-      promptChars: input.state.length,
+      // The options are part of what the model reads, and usually most of it.
+      promptChars: input.state.length + JSON.stringify(input.questions).length,
     },
     () => performOpenRouterDecision(input)
   );

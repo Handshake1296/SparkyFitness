@@ -7,7 +7,9 @@ const {
   getBackendSetting,
   getTopMeals,
   getRecentMeals,
+  getMeals,
   getMealById,
+  getOwnFoodsByUsage,
 } = vi.hoisted(() => ({
   dispatchAiRequest: vi.fn(),
   dispatchOpenRouterDecision: vi.fn(),
@@ -15,7 +17,9 @@ const {
   getBackendSetting: vi.fn(),
   getTopMeals: vi.fn(),
   getRecentMeals: vi.fn(),
+  getMeals: vi.fn(),
   getMealById: vi.fn(),
+  getOwnFoodsByUsage: vi.fn(),
 }));
 
 vi.mock('../ai/providerDispatch.js', () => ({
@@ -32,9 +36,15 @@ vi.mock('../models/mealRepository.js', () => ({
   default: {
     getTopMeals,
     getRecentMeals,
+    getMeals,
     getMealById,
   },
 }));
+vi.mock('../models/food.js', () => ({
+  getOwnFoodsByUsage,
+  findFoodMatchCandidates: vi.fn(),
+}));
+vi.mock('../services/foodProviderLookupService.js', () => ({}));
 vi.mock('../utils/outboundUrlPolicy.js', () => ({
   resolveAiNetworkPolicy: vi.fn().mockResolvedValue({}),
 }));
@@ -86,7 +96,9 @@ describe('estimateFromMealTemplate', () => {
     });
     getTopMeals.mockResolvedValue([candidateMeal]);
     getRecentMeals.mockResolvedValue([candidateMeal]);
+    getMeals.mockResolvedValue([]);
     getMealById.mockResolvedValue(candidateMeal);
+    getOwnFoodsByUsage.mockResolvedValue([]);
     dispatchAiRequest.mockResolvedValue({
       ok: true,
       text: '',
@@ -175,7 +187,7 @@ describe('estimateFromMealTemplate', () => {
       ok: true,
       json: {
         answers: {
-          meal: {
+          match: {
             type: 'choice',
             choice: 'meal_0',
             probabilities: { meal_0: 0.95, none: 0.05 },
@@ -211,7 +223,7 @@ describe('estimateFromMealTemplate', () => {
         ok: true,
         json: {
           answers: {
-            meal: {
+            match: {
               type: 'choice',
               choice: 'meal_0',
               probabilities: { meal_0: 0.95, none: 0.05 },
@@ -265,15 +277,15 @@ describe('estimateFromMealTemplate', () => {
 
   it.each([
     {
-      meal: { type: 'choice', choice: 'none', probabilities: { none: 0.99 } },
+      match: { type: 'choice', choice: 'none', probabilities: { none: 0.99 } },
       modified: { type: 'noul', noul: 0 },
     },
     {
-      meal: { type: 'choice', choice: 'meal_0' },
+      match: { type: 'choice', choice: 'meal_0' },
       modified: { type: 'noul', noul: 0 },
     },
     {
-      meal: {
+      match: {
         type: 'choice',
         choice: 'meal_0',
         probabilities: { meal_0: 0.95, none: 0.05 },
@@ -281,7 +293,7 @@ describe('estimateFromMealTemplate', () => {
       modified: { type: 'noul', noul: 0.4 },
     },
     {
-      meal: {
+      match: {
         type: 'choice',
         choice: 'meal_0',
         probabilities: { meal_0: 1.5 },
@@ -289,7 +301,7 @@ describe('estimateFromMealTemplate', () => {
       modified: { type: 'noul', noul: 0 },
     },
     {
-      meal: {
+      match: {
         type: 'choice',
         choice: 'meal_0',
         probabilities: { meal_0: '0.95' },
@@ -307,5 +319,144 @@ describe('estimateFromMealTemplate', () => {
     });
     await expect(estimateFromMealTemplate(input)).resolves.toBeNull();
     expect(getMealById).not.toHaveBeenCalled();
+  });
+
+  it('compares with saved meals that were never logged', async () => {
+    getTopMeals.mockResolvedValue([]);
+    getRecentMeals.mockResolvedValue([]);
+    getMeals.mockResolvedValue([candidateMeal]);
+
+    const estimate = await estimateFromMealTemplate(input);
+
+    expect(getMeals).toHaveBeenCalledWith('profile-1', 'mine');
+    expect(estimate?.matched_meal?.meal_id).toBe(mealId);
+  });
+
+  describe('with a decision model and the whole library', () => {
+    const skyr = {
+      food_id: '33333333-3333-4333-8333-333333333333',
+      variant_id: '44444444-4444-4444-8444-444444444444',
+      food_name: 'Skyr',
+      brand: 'Arla',
+      user_id: 'profile-1',
+      serving_size: '100',
+      serving_unit: 'g',
+      calories: '60',
+      protein: '11',
+      carbs: '4',
+      fat: '0.2',
+      last_used: null,
+    };
+    const weighed = { ...input, scaleGrams: 250 };
+    const answerWith = (answers: Record<string, unknown>) =>
+      dispatchOpenRouterDecision.mockImplementation(
+        async ({
+          questions,
+        }: {
+          questions: { match: { criteria: Record<string, string> } };
+        }) => {
+          const { choice = 'food_0', p = 0.95, ...rest } = answers;
+          const keys = Object.keys(questions.match.criteria);
+          return {
+            ok: true,
+            json: {
+              answers: {
+                match: {
+                  type: 'choice',
+                  choice,
+                  probabilities: Object.fromEntries(
+                    keys.map((key) => [key, key === choice ? p : 0])
+                  ),
+                },
+                modified: { type: 'noul', noul: 0.01 },
+                ...rest,
+              },
+            },
+          };
+        }
+      );
+    const criteria = () =>
+      dispatchOpenRouterDecision.mock.calls[0]?.[0].questions.match
+        .criteria as Record<string, string>;
+
+    beforeEach(() => {
+      getBackendSetting.mockResolvedValue({
+        service_type: 'openrouter',
+        model_type: 'decision',
+        model_name: 'cloudflare/clef-2',
+        api_key: 'test-key',
+      });
+      getOwnFoodsByUsage.mockResolvedValue([skyr]);
+    });
+
+    it('gives a single weighed food its stored nutrition', async () => {
+      answerWith({ single_food: { type: 'noul', noul: 0.9 } });
+
+      const estimate = await estimateFromMealTemplate(weighed);
+
+      expect(criteria()).toMatchObject({
+        meal_0: expect.stringContaining('Chicken and rice'),
+        food_0: 'Single food: Skyr (Arla)',
+      });
+      expect(estimate?.matched_meal).toBeUndefined();
+      expect(estimate?.route).toBe('fast_with_scale');
+      expect(estimate?.totals).toMatchObject({
+        total_grams: 250,
+        calories_kcal: 150,
+      });
+      expect(estimate?.items).toHaveLength(1);
+      expect(estimate?.items[0]).toMatchObject({
+        name: 'Skyr',
+        preselect_match: true,
+        match: { food_id: skyr.food_id, is_own_food: true },
+      });
+    });
+
+    it.each([
+      ['the plate may hold more', { single_food: { type: 'noul', noul: 0.5 } }],
+      ['that was not answered', {}],
+      [
+        'the food is uncertain',
+        { p: 0.6, single_food: { type: 'noul', noul: 1 } },
+      ],
+      ['nothing matches', { choice: 'none' }],
+    ])('does not use a food when %s', async (_label, answers) => {
+      answerWith(answers);
+
+      await expect(estimateFromMealTemplate(weighed)).resolves.toBeNull();
+    });
+
+    it('offers no foods without a weight, and none that grams cannot scale', async () => {
+      answerWith({ choice: 'none' });
+      await estimateFromMealTemplate(input);
+      expect(getOwnFoodsByUsage).not.toHaveBeenCalled();
+      expect(
+        dispatchOpenRouterDecision.mock.calls[0]?.[0].questions.single_food
+      ).toBeUndefined();
+
+      dispatchOpenRouterDecision.mockClear();
+      getOwnFoodsByUsage.mockResolvedValue([{ ...skyr, serving_unit: 'cup' }]);
+      await estimateFromMealTemplate(weighed);
+      expect(Object.keys(criteria())).toEqual(['none', 'meal_0']);
+    });
+
+    it('lists look-alike entries once and stays within 255 options', async () => {
+      answerWith({ choice: 'none' });
+      getOwnFoodsByUsage.mockResolvedValue([
+        skyr,
+        { ...skyr, food_name: 'SKYR' },
+        ...Array.from({ length: 300 }, (_, index) => ({
+          ...skyr,
+          food_name: `Food ${index}`,
+        })),
+      ]);
+
+      await estimateFromMealTemplate(weighed);
+
+      const options = criteria();
+      expect(Object.keys(options)).toHaveLength(255);
+      expect(options.food_0).toBe('Single food: Skyr (Arla)');
+      expect(options.food_1).toBeUndefined();
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
   type FoodPhotoEstimateResponse,
 } from '@workspace/shared';
 import { lookupBarcode } from './foodCoreService.js';
+import { singleFoodEstimate } from './foodPhotoSingleFoodEstimate.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -91,7 +92,7 @@ export async function estimateFoodPhotoByBarcode(
   const variantId = uuidSchema.safeParse(variant.id);
   const providerType = text(result.source);
   const providerExternalId = text(food.provider_external_id);
-  const match: FoodPhotoEstimateMatch = {
+  const match: FoodPhotoEstimateMatch & { scaled: FoodPhotoEstimateMacros } = {
     ...(id.success ? { food_id: id.data } : {}),
     ...(variantId.success ? { variant_id: variantId.data } : {}),
     ...(!id.success && providerType && providerType !== 'local'
@@ -108,34 +109,17 @@ export async function estimateFoodPhotoByBarcode(
     gram_convertible: true,
     scaled: roundedMacros(scaled),
   };
-  const macros = roundedMacros(scaled);
-  const totalGrams = Math.round(estimatedGrams * 100) / 100;
-
   return {
-    meal_summary: name,
-    overall_confidence: 'high',
-    confidence_reason: 'Matched by barcode.',
-    items: [
-      {
-        name,
-        canonical_name: name,
-        estimated_grams: totalGrams,
-        portion_description:
-          input.scaleGrams === undefined
-            ? `${servingSize} ${servingUnit}`
-            : `${totalGrams} g`,
-        preparation: '',
-        ...macros,
-        item_confidence: 'high',
-        assumptions: [],
-        match,
-        preselect_match: true,
-      },
-    ],
-    totals: { ...macros, total_grams: totalGrams },
-    user_weight_reconciliation: '',
-    clarifying_questions: [],
-    route: 'barcode',
+    ...singleFoodEstimate({
+      match,
+      grams: estimatedGrams,
+      portionDescription:
+        input.scaleGrams === undefined
+          ? `${servingSize} ${servingUnit}`
+          : undefined,
+      confidenceReason: 'Matched by barcode.',
+      route: 'barcode',
+    }),
     matched_barcode_food: match,
   };
 }

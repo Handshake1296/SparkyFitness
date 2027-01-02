@@ -4,6 +4,7 @@ import { addSpanEvent, withSpan } from '../config/telemetry.js';
 import {
   findFoodMatchCandidates,
   type FoodMatchCandidateRow,
+  type OwnFoodRow,
 } from '../models/food.js';
 import {
   resolveFoodProviderOrder,
@@ -78,8 +79,8 @@ function daysSince(lastUsed: string | null, today: string): number | null {
   return Math.max(0, Math.round((now - then) / 86_400_000));
 }
 
-function toMatch(
-  row: FoodMatchCandidateRow,
+export function toMatch(
+  row: OwnFoodRow,
   score: number,
   source: FoodPhotoEstimateMatch['match_source'],
   userId: string,
