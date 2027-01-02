@@ -1,3 +1,4 @@
+import { LIVE_SCALE_JITTER_GRAMS } from '@workspace/shared';
 import { log } from '../config/logging.js';
 import { shutdownSignal } from '../utils/shutdownHooks.js';
 
@@ -11,6 +12,7 @@ export interface ScaleReading {
   unit: string | null;
   stable: boolean | null;
   connected: boolean;
+  /** When the weight last really changed; a flicker of a gram or two is not a change. */
   updatedAt: string;
 }
 
@@ -167,6 +169,16 @@ function stateAttributes(
   return state?.attributes ?? state?.a;
 }
 
+/** The amount a state stands for, to compare with another; null without one. */
+function stateAmount(state: HomeAssistantState | undefined): number | null {
+  const reading = parseScaleReading(
+    stateValue(state),
+    stateAttributes(state)?.unit_of_measurement,
+    null
+  );
+  return reading.grams ?? reading.volumeMl;
+}
+
 function currentConfig(): ScaleConfig | null {
   return readScaleConfig();
 }
@@ -176,6 +188,8 @@ class HaScaleService {
   private config: ScaleConfig | null = null;
   private stateByEntity = new Map<string, HomeAssistantState>();
   private lastScaleUpdateAt: string | null = null;
+  /** The amount at `lastScaleUpdateAt`, which later readings are compared with. */
+  private settledAmount: number | null = null;
   private listeners = new Set<Listener>();
   private subscriptionRequestId = 2;
   private reconnectAttempt = 0;
@@ -213,12 +227,20 @@ class HaScaleService {
   }
 
   async current(timeoutMs = STATE_TIMEOUT_MS): Promise<ScaleReading> {
-    this.ensureConnection();
-    if (this.hasScaleState()) {
+    // Every read restarts the idle time, so the connection is not closed
+    // under a client that polls.
+    this.clearIdleTimer();
+    try {
+      return await this.readCurrent(timeoutMs);
+    } finally {
       this.scheduleIdleClose();
-      return this.reading();
     }
-    const reading = await new Promise<ScaleReading>((resolve, reject) => {
+  }
+
+  private async readCurrent(timeoutMs: number): Promise<ScaleReading> {
+    this.ensureConnection();
+    if (this.hasScaleState()) return this.reading();
+    return new Promise<ScaleReading>((resolve, reject) => {
       const waiter = {
         resolve,
         reject,
@@ -229,8 +251,6 @@ class HaScaleService {
       };
       this.initialStateWaiters.add(waiter);
     });
-    this.scheduleIdleClose();
-    return reading;
   }
 
   subscribe(listener: Listener): () => void {
@@ -334,6 +354,7 @@ class HaScaleService {
       this.stateByEntity.set(entityId, state);
       if (entityId === this.config?.entityId) {
         this.lastScaleUpdateAt = changedAtIso(state?.lc);
+        this.settledAmount = stateAmount(state);
       }
     }
     for (const [entityId, changes] of Object.entries(event.c ?? {})) {
@@ -359,13 +380,24 @@ class HaScaleService {
       // A live change is stamped on arrival, so a clock that differs from
       // Home Assistant's cannot make it look old.
       if (entityId === this.config?.entityId && changedState !== undefined) {
-        this.lastScaleUpdateAt = new Date().toISOString();
+        const amount = stateAmount(this.stateByEntity.get(entityId));
+        // Compared with the amount it settled on, not with the last reading,
+        // so a slow pour still counts as a change.
+        if (
+          amount === null ||
+          this.settledAmount === null ||
+          Math.abs(amount - this.settledAmount) > LIVE_SCALE_JITTER_GRAMS
+        ) {
+          this.lastScaleUpdateAt = new Date().toISOString();
+          this.settledAmount = amount;
+        }
       }
     }
     for (const entityId of event.r ?? []) {
       this.stateByEntity.delete(entityId);
       if (entityId === this.config?.entityId) {
         this.lastScaleUpdateAt = new Date().toISOString();
+        this.settledAmount = null;
       }
     }
     if (
@@ -450,12 +482,8 @@ class HaScaleService {
   }
 
   private scheduleIdleClose(): void {
-    if (
-      this.listeners.size > 0 ||
-      this.idleTimer ||
-      this.initialStateWaiters.size > 0
-    )
-      return;
+    if (this.listeners.size > 0 || this.initialStateWaiters.size > 0) return;
+    this.clearIdleTimer();
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       if (this.listeners.size === 0) {
@@ -463,6 +491,7 @@ class HaScaleService {
         this.closeSocket();
         this.stateByEntity.clear();
         this.lastScaleUpdateAt = null;
+        this.settledAmount = null;
       }
     }, IDLE_CLOSE_MS);
   }

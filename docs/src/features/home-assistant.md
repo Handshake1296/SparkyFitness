@@ -62,12 +62,12 @@ The server can also read a kitchen scale that is already connected to Home Assis
 
 When a scale is available, the food quantity selector can use its live reading. It does not save a food entry by itself; you still choose the food and confirm the entry.
 
-**Food photos.** Every photo you log for your own diary is weighed on the scale, in the app and in the web chat. There is no switch: a steady weight is used, however long it has been on the scale, and a weight you type wins over it. Take food off the scale when you do not want its weight used. Without a stability sensor, a weight counts as steady once it has held for two seconds.
+**Food photos.** Every photo you log for your own diary is weighed on the scale, in the app and in the web chat. There is no switch: a steady weight is used, however long it has been on the scale, and a weight you type wins over it. Take food off the scale when you do not want its weight used. Without a stability sensor, a weight counts as steady once it has held for two seconds; flickering by up to 2 g does not matter. If you send the photo while the weight is still settling, Sparky waits up to about three seconds for it.
 
 | What you see | What it means |
 | --- | --- |
 | **312 g · steady** | This weight is used for the estimate |
-| **312 g · settling…** | The reading is still moving. Wait for it to settle |
+| **312 g · settling…** | The reading is still moving. You can send the photo; Sparky waits a moment for it to settle |
 | **Connected. Put the meal on the scale…** | The scale is empty |
 | **Not connected** | The server cannot reach the scale. Weights are estimated from the photo |
 

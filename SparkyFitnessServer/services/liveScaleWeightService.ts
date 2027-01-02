@@ -1,4 +1,5 @@
 import {
+  LIVE_SCALE_SETTLE_MS,
   liveScaleGrams,
   liveScaleState,
   type FoodPhotoEstimateResponse,
@@ -13,6 +14,12 @@ import {
 
 /** A photo must not wait long for a scale that is not answering. */
 const LIVE_SCALE_TIMEOUT_MS = 2_500;
+/**
+ * How long a weight that was just put down may take to settle. The estimate
+ * that follows takes far longer, and is much worse without the weight.
+ */
+const SETTLE_WAIT_MS = LIVE_SCALE_SETTLE_MS + 500;
+const SETTLE_POLL_MS = 200;
 
 export interface LiveScaleWeight {
   status: FoodPhotoLiveScaleStatus;
@@ -62,14 +69,22 @@ async function readScale(
     return null;
   }
   try {
-    const reading = await getCurrentScaleReading(LIVE_SCALE_TIMEOUT_MS);
-    const now = Date.now();
-    const state = liveScaleState(reading, now);
+    let reading = await getCurrentScaleReading(LIVE_SCALE_TIMEOUT_MS);
+    const startedAt = Date.now();
+    let now = startedAt;
+    let state = liveScaleState(reading, now);
+    while (state === 'settling' && now - startedAt < SETTLE_WAIT_MS) {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
+      reading = await getCurrentScaleReading(LIVE_SCALE_TIMEOUT_MS);
+      now = Date.now();
+      state = liveScaleState(reading, now);
+    }
     const changedAt = Date.parse(reading.updatedAt);
     // What the decision rested on: a weight that has not changed for too
     // long, or has not settled, is not used.
     annotateSpan({
       'scale.connected': reading.connected,
+      'scale.waited_ms': now - startedAt,
       'scale.raw_grams': liveScaleGrams(reading),
       ...(reading.stable !== null ? { 'scale.stable': reading.stable } : {}),
       ...(Number.isFinite(changedAt)

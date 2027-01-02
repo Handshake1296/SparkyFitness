@@ -2,6 +2,8 @@ import type { ScaleReading } from '../schemas/api/Scale.api.zod.ts';
 
 /** Without a stability sensor, a weight counts as settled once it has held this long. */
 export const LIVE_SCALE_SETTLE_MS = 2_000;
+/** A reading that flickers by no more than this is still the same weight. */
+export const LIVE_SCALE_JITTER_GRAMS = 2;
 /** Below this the scale is treated as empty. */
 export const LIVE_SCALE_MIN_GRAMS = 1;
 

@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  getCurrentScaleReading,
   isHaScaleAvailable,
   parseScaleReading,
   subscribeToScale,
 } from '../services/haScaleService.js';
+import { readLiveScaleWeight } from '../services/liveScaleWeightService.js';
 
 const HA_ENV_KEYS = [
   'SPARKY_FITNESS_HA_URL',
@@ -270,5 +272,95 @@ describe('Home Assistant WebSocket lifecycle', () => {
       updatedAt: '2026-12-27T12:01:01.000Z',
     });
     unsubscribe();
+    vi.advanceTimersByTime(10_000);
+  });
+
+  /** Connects through a read, as a polling app does, with a weight on the scale. */
+  async function connectWithWeight(grams: string, at: string) {
+    vi.setSystemTime(new Date(at));
+    const first = getCurrentScaleReading();
+    const socket = FakeWebSocket.instances[0]!;
+    socket.dispatchEvent(new Event('open'));
+    socket.receive({ type: 'auth_required' });
+    socket.receive({ type: 'auth_ok' });
+    socket.receive({
+      type: 'event',
+      event: {
+        a: {
+          'sensor.kitchen_scale': {
+            s: grams,
+            a: { unit_of_measurement: 'g' },
+            lc: Date.parse(at) / 1000,
+          },
+        },
+      },
+    });
+    await first;
+    const weigh = (value: string) =>
+      socket.receive({
+        type: 'event',
+        event: { c: { 'sensor.kitchen_scale': { '+': { s: value } } } },
+      });
+    return { socket, weigh };
+  }
+
+  it('keeps the connection open while it is polled, and closes it after', async () => {
+    const { socket } = await connectWithWeight(
+      '351',
+      '2026-12-27T12:02:00.000Z'
+    );
+
+    for (let second = 0; second < 25; second += 1) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await expect(getCurrentScaleReading()).resolves.toMatchObject({
+        grams: 351,
+        connected: true,
+      });
+    }
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(socket.readyState).toBe(3);
+  });
+
+  it('does not take a flicker for a new weight, but does take a slow pour', async () => {
+    const start = '2026-12-27T12:03:00.000Z';
+    const { weigh } = await connectWithWeight('351', start);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    weigh('352');
+    weigh('351');
+    weigh('352');
+    await expect(getCurrentScaleReading()).resolves.toMatchObject({
+      grams: 352,
+      updatedAt: start,
+    });
+
+    weigh('353');
+    weigh('354');
+    await expect(getCurrentScaleReading()).resolves.toMatchObject({
+      grams: 354,
+      updatedAt: '2026-12-27T12:03:05.000Z',
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+  });
+
+  it('waits for a weight that was just put down, and gives up on one that keeps moving', async () => {
+    const isAdmin = async () => true;
+    const { weigh } = await connectWithWeight('0', '2026-12-27T12:04:00.000Z');
+    weigh('352');
+
+    const settled = readLiveScaleWeight(isAdmin);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await expect(settled).resolves.toEqual({ status: 'used', grams: 352 });
+
+    weigh('400');
+    const moving = readLiveScaleWeight(isAdmin);
+    for (let step = 1; step <= 6; step += 1) {
+      await vi.advanceTimersByTimeAsync(500);
+      weigh(String(400 + step * 20));
+    }
+    await expect(moving).resolves.toEqual({ status: 'settling' });
+    await vi.advanceTimersByTimeAsync(10_000);
   });
 });
